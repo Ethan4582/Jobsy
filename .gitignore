@@ -1,0 +1,28 @@
+# dependencies and builds
+node_modules/
+.next/
+.open-next/
+.wrangler/
+coverage/
+*.tsbuildinfo
+# local configuration and secrets
+.env
+.env.*
+!.env.example
+*.key
+*.pem
+
+
+# local data and editor files
+.DS_Store
+*.log
+data/jobs.local.json.tmp
+.jobsy-sync.sql
+
+# Private product records and planning notes stay available locally, but never
+# enter the public repository.
+data/*
+!data/README.md
+V1.md
+V2.md
+ui-blueprint.md
