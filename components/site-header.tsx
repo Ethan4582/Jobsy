@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { AtSignIcon, BriefcaseBusinessIcon, Code2Icon, NetworkIcon, UserRoundIcon, type LucideIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -19,6 +20,7 @@ const creatorLinks = [
 ].filter((item): item is { label: string; href: string; icon: LucideIcon } => Boolean(item.href));
 
 export function SiteHeader() {
+  const pathname = usePathname();
   return (
     <header className="border-b bg-background">
       <div className="mx-auto flex min-h-16 max-w-6xl items-center gap-4 px-4 sm:px-6">
@@ -27,9 +29,9 @@ export function SiteHeader() {
           Jobsy
         </Link>
         <nav aria-label="Primary" className="ml-auto flex items-center gap-1">
-          <Button variant="ghost" render={<Link href="/jobs" />}>Jobs</Button>
-          <Button variant="ghost" render={<Link href="/companies" />}>Companies</Button>
-          <DropdownMenu>
+          <Button variant={pathname.startsWith("/jobs") ? "secondary" : "ghost"} render={<Link href="/jobs" aria-current={pathname.startsWith("/jobs") ? "page" : undefined} />}>Jobs</Button>
+          <Button variant={pathname.startsWith("/companies") ? "secondary" : "ghost"} render={<Link href="/companies" aria-current={pathname.startsWith("/companies") ? "page" : undefined} />}>Companies</Button>
+          {creatorLinks.length > 0 ? <DropdownMenu>
             <DropdownMenuTrigger render={<Button variant="outline" size="icon" aria-label="Creator links" />}>
               <UserRoundIcon />
             </DropdownMenuTrigger>
@@ -48,7 +50,7 @@ export function SiteHeader() {
                 )}
               </DropdownMenuGroup>
             </DropdownMenuContent>
-          </DropdownMenu>
+          </DropdownMenu> : null}
         </nav>
       </div>
     </header>

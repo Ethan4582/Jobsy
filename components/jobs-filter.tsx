@@ -46,12 +46,12 @@ export function JobsFilter({ values, companyName }: JobsFilterProps) {
 
   return (
     <div className="flex flex-col gap-3" aria-busy={isPending}>
-      <form onSubmit={submit} className="flex gap-2" role="search">
+      <form onSubmit={submit} className="flex items-center gap-2" role="search">
         <label htmlFor="job-search" className="sr-only">Search jobs</label>
-        <Input id="job-search" name="q" type="search" defaultValue={values.q} placeholder="Search title, company, or skill" className="h-11" />
-        <Button type="submit" size="lg"><SearchIcon data-icon="inline-start" />Search</Button>
+        <Input key={values.q || ""} id="job-search" name="q" type="search" defaultValue={values.q} placeholder="Search title, company, or skill" className="h-11" />
+        <Button type="submit" size="lg" className="h-11" disabled={isPending}><SearchIcon data-icon="inline-start" />{isPending ? "Searching…" : "Search"}</Button>
       </form>
-      <div className="grid grid-cols-2 gap-2 lg:grid-cols-5">
+      <div className="grid grid-cols-2 gap-2 lg:grid-cols-5" aria-label="Filter options">
         <Select value={values.category || "all"} onValueChange={(value) => update("category", value || "all")}>
           <SelectTrigger className="h-11 w-full"><SelectValue>{values.category || "All roles"}</SelectValue></SelectTrigger>
           <SelectContent><SelectGroup><SelectItem value="all">All roles</SelectItem>{categories.map((category) => <SelectItem key={category} value={category}>{category}</SelectItem>)}</SelectGroup></SelectContent>

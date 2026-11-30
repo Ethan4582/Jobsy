@@ -1,4 +1,4 @@
-export type Provider = "ashby" | "greenhouse" | "lever" | "keka" | "external";
+export type Provider = "ashby" | "greenhouse" | "lever" | "keka" | "gem" | "external";
 
 export type JobStatus = "open" | "closed";
 
@@ -21,6 +21,15 @@ export type RoleCategory =
   | "Solutions"
   | "Software Engineering";
 
+export interface CompanyProfileData {
+  tagline?: string;
+  description?: string;
+  logoUrl?: string;
+  sourceDescription?: string;
+  enrichedAt?: string;
+  contacts?: Array<{ name: string; role?: string; url: string }>;
+}
+
 export interface CompanySource {
   name: string;
   slug: string;
@@ -28,6 +37,7 @@ export interface CompanySource {
   websiteUrl: string;
   linkedinUrl: string;
   provider?: Provider;
+  profile?: CompanyProfileData;
 }
 
 export interface CompanyRecord extends CompanySource {

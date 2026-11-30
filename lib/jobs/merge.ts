@@ -22,7 +22,8 @@ export function mergeSnapshot(
   const nextCompanies = new Map(previous.companies.map((company) => [company.slug, company]));
 
   for (const result of successes) {
-    const normalized = result.jobs
+    const uniqueJobs = [...new Map(result.jobs.map((job) => [job.externalId, job])).values()];
+    const normalized = uniqueJobs
       .filter((job) => isSoftwareRole(job.title, job.department))
       .map((job) =>
         normalizeProviderJob(
@@ -34,6 +35,9 @@ export function mergeSnapshot(
         ),
       );
     const openKeys = new Set(normalized.map((job) => job.sourceKey));
+    for (let index = nextJobs.length - 1; index >= 0; index--) {
+      if (openKeys.has(nextJobs[index].sourceKey)) nextJobs.splice(index, 1);
+    }
     const newlyClosed = previous.jobs
       .filter(
         (job) =>
@@ -46,6 +50,7 @@ export function mergeSnapshot(
     nextJobs.push(...normalized, ...newlyClosed);
     nextCompanies.set(result.company.slug, {
       ...result.company,
+      profile: { ...previous.companies.find((company) => company.slug === result.company.slug)?.profile, ...result.company.profile },
       provider: result.provider,
       canonicalCareersUrl: result.canonicalCareersUrl,
       scanStatus: normalized.length > 0 ? "ok" : "empty",
@@ -59,6 +64,7 @@ export function mergeSnapshot(
     const prior = nextCompanies.get(failure.company.slug);
     nextCompanies.set(failure.company.slug, {
       ...failure.company,
+      profile: { ...prior?.profile, ...failure.company.profile },
       provider: failure.company.provider || prior?.provider || "external",
       canonicalCareersUrl: prior?.canonicalCareersUrl || failure.company.careersUrl,
       scanStatus: "failed",
@@ -95,9 +101,7 @@ export function mergeSnapshot(
         new Date(job.closedAt).getTime() >= cutoff,
     )
     .sort((a, b) => {
-      const aDate = a.publishedAt || a.firstSeenAt;
-      const bDate = b.publishedAt || b.firstSeenAt;
-      return bDate.localeCompare(aDate);
+      return b.firstSeenAt.localeCompare(a.firstSeenAt) || a.id.localeCompare(b.id);
     });
 
   for (const [slug, company] of nextCompanies) {

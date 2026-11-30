@@ -2,6 +2,6 @@
 
 This directory is private. Git ignores every file here except this guide.
 
-To run a scan, create `companies.json` with an array of company records. Each record needs `name`, `slug`, `careersUrl`, `websiteUrl`, and `linkedinUrl`. `provider` is optional and accepts `ashby`, `greenhouse`, `lever`, `keka`, or `external`.
+To run a scan, create `companies.json` with an array of company records. Each record needs `name`, `slug`, `careersUrl`, `websiteUrl`, and `linkedinUrl`. `provider` is optional and accepts `ashby`, `greenhouse`, `lever`, `keka`, `gem`, or `external`.
 
 `bun run scan` writes `jobs.local.json`. The local dashboard reads that file in development. Neither file belongs in Git.

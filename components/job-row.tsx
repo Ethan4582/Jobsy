@@ -1,46 +1,20 @@
 import Link from "next/link";
-import { ArrowUpRightIcon, MapPinIcon } from "lucide-react";
+import { ArrowUpRightIcon } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { CompanyMark } from "@/components/company-mark";
 import { formatRelativeDate } from "@/lib/jobs/format";
+import { companyPath, jobPath, locationLabel } from "@/lib/jobs/presentation";
 import type { NormalizedJob } from "@/lib/jobs/types";
 
-interface JobRowProps {
-  job: NormalizedJob;
-  websiteUrl?: string;
-}
-
-export function JobRow({ job, websiteUrl }: JobRowProps) {
-  const date = job.publishedAt || job.firstSeenAt;
-
-  return (
-    <article className="group border-b first:border-t">
-      <Link
-        href={`/jobs/${job.id}`}
-        className="grid min-w-0 grid-cols-[auto_minmax(0,1fr)] gap-3 py-5 focus-visible:outline-offset-4 sm:grid-cols-[auto_minmax(0,1fr)_auto] sm:items-center sm:gap-4"
-      >
-        <CompanyMark name={job.companyName} websiteUrl={websiteUrl} size="lg" />
-        <div className="min-w-0">
-          <div className="flex min-w-0 items-start gap-2">
-            <h3 className="min-w-0 break-words font-display text-base font-bold leading-snug tracking-tight group-hover:text-primary">
-              {job.title}
-            </h3>
-            <ArrowUpRightIcon aria-hidden="true" className="mt-1 shrink-0 text-muted-foreground group-hover:text-primary" />
-          </div>
-          <p className="mt-1 text-sm text-muted-foreground">
-            {job.companyName} · {job.locationRaw} · {job.employmentType}
-          </p>
-          <div className="mt-2 flex flex-wrap items-center gap-2">
-            <Badge variant="secondary">{job.roleCategory}</Badge>
-            {job.locationType !== "Unknown" ? (
-              <Badge variant="outline"><MapPinIcon data-icon="inline-start" />{job.locationType}</Badge>
-            ) : null}
-          </div>
-        </div>
-        <time dateTime={date} className="col-start-2 whitespace-nowrap text-sm tabular-nums text-muted-foreground sm:col-start-auto sm:self-start">
-          {formatRelativeDate(date)}
-        </time>
-      </Link>
-    </article>
-  );
+export function JobRow({ job, logoUrl }: { job: NormalizedJob; logoUrl?: string }) {
+  return <article className="group grid min-w-0 grid-cols-[auto_minmax(0,1fr)] gap-3 border-b py-5 first:border-t sm:grid-cols-[auto_minmax(0,1fr)_auto] sm:gap-4">
+    <Link href={companyPath(job.companySlug)} aria-label={job.companyName + " company profile"}><CompanyMark name={job.companyName} logoUrl={logoUrl} size="lg" /></Link>
+    <div className="min-w-0">
+      <Link href={companyPath(job.companySlug)} className="text-sm text-muted-foreground hover:text-primary hover:underline">{job.companyName}</Link>
+      <h3 className="mt-1 break-words font-display text-base font-bold leading-snug tracking-tight"><Link href={jobPath(job)} className="hover:text-primary">{job.title}<ArrowUpRightIcon aria-hidden="true" className="ml-1 inline size-4 text-muted-foreground" /></Link></h3>
+      <p className="mt-2 text-sm text-muted-foreground">{[locationLabel(job.locationRaw, job.locationType), job.employmentType !== "Unknown" ? job.employmentType : "", job.salary].filter(Boolean).join(" · ")}</p>
+      <div className="mt-2"><Badge variant="secondary">{job.roleCategory}</Badge></div>
+    </div>
+    <time dateTime={job.firstSeenAt} title="First found by Jobsy" className="col-start-2 whitespace-nowrap text-xs tabular-nums text-muted-foreground sm:col-start-auto">Added {formatRelativeDate(job.firstSeenAt).toLowerCase()}</time>
+  </article>;
 }

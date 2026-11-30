@@ -1,67 +1,102 @@
 # Jobsy
 
-Jobsy is a self-hosted job scanner for software roles. It reads official company career pages, normalizes jobs from common applicant-tracking systems, and presents a focused feed with direct links back to the original application page.
+A job board you can run with your own company list.
 
-## V1 status
+Jobsy collects openings from company career portals, organizes software roles into a searchable feed, and sends applicants directly to the original posting. The scanner runs on your machine. The web app can run locally or on Cloudflare Workers with D1.
 
-V1 is a working local-first product. It includes:
+**Status: V1.** Local scanning and the core browsing experience are implemented. This is an early release; provider changes and unsupported career sites still need attention.
 
-- adapters for Ashby, Greenhouse, Lever, Keka, and compatible external career pages;
-- a Bun scanner that tracks first-seen, last-seen, and closed jobs;
-- a Next.js dashboard with search, filters, company pages, and job details;
-- a Cloudflare Workers and D1 deployment path; and
-- Vitest coverage for normalization, provider detection, and scan merging.
+## What V1 includes
 
-V1 intentionally focuses on software and software-adjacent roles. Workday, client-only custom portals, saved searches, alerts, other job families, and product analytics are future work.
+- Ashby, Greenhouse, Lever, Keka, and Gem adapters.
+- Discovery of supported ATS boards embedded in external career pages.
+- Software role categories, location and employment filters, keyword search, and pagination.
+- Company pages, job descriptions, and direct application links.
+- Stable job identities, first-seen timestamps, and closed-job tracking.
+- Optional Cloudflare Web Analytics.
 
-## Privacy boundary
+Workday and arbitrary JavaScript-rendered career portals are not supported in V1. External pages must expose a supported board or server-rendered JobPosting data.
 
-The source-company list, career URLs, scan output, and private planning notes do not belong in this repository. They remain in the local `data/` directory, which Git ignores. The scanner and local dashboard can read those files, but no public clone includes them.
+## Get started
 
-Read [data/README.md](./data/README.md) before adding local scanner data. Read [CLAUDE.md](./CLAUDE.md) before asking an agent to change Jobsy.
-
-## Run locally
-
-Install Bun 1.4 or newer, then install dependencies.
+Use Bun 1.4 or newer.
 
 ```bash
 bun install
 ```
 
-Add your private `data/companies.json` file. Then scan the sources and start the dashboard.
+Create `data/companies.json` with your own source records. The file contains a JSON array. Each record has these fields:
+
+| Field | Meaning |
+| --- | --- |
+| `name` | Company display name |
+| `slug` | Unique, stable company identifier |
+| `careersUrl` | Official career board URL |
+| `websiteUrl` | Company website, or an empty string |
+| `linkedinUrl` | Company LinkedIn URL, or an empty string |
+| `provider` | Optional: `ashby`, `greenhouse`, `lever`, `keka`, `gem`, or `external` |
+
+Then run:
 
 ```bash
 bun run scan
 bun run dev
 ```
 
-Open `http://localhost:3000`. The dashboard reads the local `data/jobs.local.json` snapshot during development.
+Open http://localhost:3000. No paid API or LLM key is required for local scans. A clone without source data builds successfully and displays an empty feed.
 
-Use [TEST.md](./TEST.md) for the acceptance check.
+## How scanning works
 
-## Commands
+Every run refreshes the selected company boards. Existing jobs must be checked again to detect edits and closures. Matching provider IDs update existing records and preserve their first-seen date.
 
-| Command | Result |
+The scanner reports new, changed, unchanged, reopened, and closed roles. Repeated source URLs within a run are skipped, and repeated job IDs are merged. A failed company scan preserves its previous roles. A successful complete board response marks absent roles closed; closed records remain for 30 days.
+
+The current scanner does **not** skip network requests for previously known jobs or implement conditional HTTP caching. It avoids duplicate records, while refreshing board data.
+
+```bash
+bun run scan --company=YOUR_COMPANY_SLUG
+bun run scan --limit=10 --concurrency=2
+```
+
+## Application
+
+| Route | Contents |
 | --- | --- |
-| `bun run scan:one` | Scan the first local company record |
-| `bun run scan` | Scan the private company list |
-| `bun run dev` | Start the local dashboard |
-| `bun run test` | Run the Vitest suite |
-| `bun run lint` | Run ESLint |
-| `bun run typecheck` | Check TypeScript |
-| `bun run build` | Build the Next.js app |
-| `bun run db:migrate:local` | Apply the D1 schema to local Wrangler state |
-| `bun run scan:d1` | Scan locally and sync the snapshot to remote D1 |
-| `bun run deploy` | Build and deploy the Cloudflare Worker |
+| `/` | Up to 30 recent roles |
+| `/jobs` | Searchable and filterable feed |
+| `/jobs/[id]` | Job description and official application link |
+| `/companies` | Company directory |
+| `/companies/[slug]` | Company details and open roles |
 
-## Production shape
+Built with Next.js 16, React, Tailwind CSS, shadcn/Base UI, and TypeScript. Local development reads `data/jobs.local.json`. Production uses Cloudflare D1 with indexed queries and FTS5 search.
 
-The local scanner stays separate from the public app. It can update Cloudflare D1 with `bun run scan:d1`. The Next.js application uses OpenNext to run on Cloudflare Workers, where it reads D1 through the `DB` binding.
+## Data ownership
 
-Copy `.env.example` to `.env.local` when you need Cloudflare access, creator links, or Web Analytics. Keep all values local or in Cloudflare settings. The repository contains variable names only.
+This repository distributes the application source code. It does not distribute a company database, career URL collection, or scraped jobs. Supply your own sources; `data/` inputs and generated snapshots are ignored by Git.
 
-For deployment, use [docs/CLOUDFLARE.md](./docs/CLOUDFLARE.md).
+The MIT license covers this project's code, not third-party job descriptions or company content. Public job pages remain publicly readable; there is no guarantee against scraping.
+
+## Deployment
+
+Follow [Deploy to Cloudflare](docs/CLOUDFLARE.md) to create D1, apply migrations, sync jobs, and deploy through OpenNext.
+
+`.env.example` lists optional settings with empty values. Never put credentials in `NEXT_PUBLIC_*` variables: those values are exposed to visitors. Local scans do not require those settings.
+
+## Development
+
+```bash
+bun run test
+bun run lint
+bun run typecheck
+bun run build
+```
+
+[TEST.md](TEST.md) contains a short manual acceptance checklist. Tests use synthetic records; keep real source data out of fixtures, issues, and pull requests.
 
 ## V2 direction
 
-V2 can add a Workday adapter, custom client-rendered portal adapters, scheduled scans, more job families, saved searches, notifications, and intentional product analytics. V1 exists to prove the scan quality and daily workflow before adding those systems.
+Planned areas include Workday, more custom career portals, scheduled scans, additional job families, saved searches and alerts, and optional product analytics. HTTP caching and more efficient updates will be evaluated as datasets grow.
+
+## License
+
+[MIT](LICENSE). You can use, modify, and distribute the source under the license terms.

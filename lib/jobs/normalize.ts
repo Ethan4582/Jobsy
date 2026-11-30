@@ -7,6 +7,7 @@ import type {
   ProviderJob,
   RoleCategory,
 } from "@/lib/jobs/types";
+import { roleBrief } from "@/lib/jobs/presentation";
 
 const INDIA_LOCATIONS = [
   "india",
@@ -70,6 +71,9 @@ export function decodeHtml(value: string): string {
 
 export function stripHtml(value: string): string {
   return decodeHtml(value)
+    .replace(/<(script|style)\b[^>]*>[\s\S]*?<\/\1>/gi, "")
+    .replace(/<h[1-6][^>]*>/gi, "\n## ")
+    .replace(/<\/?(?:strong|b)\b[^>]*>/gi, "**")
     .replace(/<\s*br\s*\/?\s*>/gi, "\n")
     .replace(/<\/(p|div|li|h[1-6]|ul|ol)>/gi, "\n")
     .replace(/<li[^>]*>/gi, "• ")
@@ -109,7 +113,7 @@ export function normalizeEmploymentType(value = "", title = ""): EmploymentType 
   if (/intern|co op|apprentice/.test(combined)) return "Internship";
   if (/contract|temporary|freelance/.test(combined)) return "Contract";
   if (/part time/.test(combined)) return "Part-time";
-  if (/full time|fulltime|permanent|regular|employee/.test(combined) || value === "") return "Full-time";
+  if (/full time|fulltime|permanent|regular|employee/.test(combined)) return "Full-time";
   return "Unknown";
 }
 
@@ -145,7 +149,8 @@ export function normalizeProviderJob(
   now: string,
   existing?: NormalizedJob,
 ): NormalizedJob {
-  const description = stripHtml(job.descriptionHtml || job.descriptionText || "").slice(0, 16_000);
+  const sourceDescription = stripHtml(job.descriptionHtml || job.descriptionText || "");
+  const description = roleBrief(sourceDescription);
   const sourceKey = `${provider}:${company.slug}:${job.externalId}`;
   const id = slugify(`${company.slug}-${job.externalId}`);
   const locationRaw = job.location?.trim() || "Location not listed";
@@ -164,10 +169,10 @@ export function normalizeProviderJob(
     locationType: normalizeLocationType(job.workplaceType, locationRaw),
     country: normalizeCountry(locationRaw, job.country),
     employmentType: normalizeEmploymentType(job.employmentType, job.title),
-    experience: job.experience?.trim() || extractExperience(description),
+    experience: job.experience?.trim() || extractExperience(sourceDescription),
     salary: job.salary?.trim() || "",
     description,
-    descriptionSnippet: description.replace(/\n+/g, " ").slice(0, 260),
+    descriptionSnippet: description.replace(/[#*•]/g, "").replace(/\n+/g, " ").slice(0, 260),
     jobUrl: job.jobUrl,
     applyUrl: job.applyUrl || job.jobUrl,
     publishedAt: job.publishedAt || "",

@@ -6,6 +6,7 @@ import { scanAshby } from "@/lib/jobs/providers/ashby";
 import { scanGreenhouse } from "@/lib/jobs/providers/greenhouse";
 import { scanKeka } from "@/lib/jobs/providers/keka";
 import { scanLever } from "@/lib/jobs/providers/lever";
+import { scanGem } from "@/lib/jobs/providers/gem";
 
 interface JsonLdJob {
   "@type"?: string | string[];
@@ -23,6 +24,7 @@ interface JsonLdJob {
 export function detectEmbeddedProvider(html: string): { provider: Provider; url: string } | null {
   const decoded = html.replace(/&quot;/g, '"').replace(/\\\//g, "/");
   const patterns: Array<{ provider: Provider; regex: RegExp }> = [
+    { provider: "gem", regex: /https?:\/\/jobs\.gem\.com\/([a-z0-9_-]+)/i },
     { provider: "ashby", regex: /https?:\/\/jobs\.ashbyhq\.com\/([a-z0-9_-]+)/i },
     { provider: "greenhouse", regex: /https?:\/\/(?:job-boards\.greenhouse\.io|boards\.greenhouse\.io)\/([a-z0-9_-]+)/i },
     { provider: "lever", regex: /https?:\/\/jobs\.lever\.co\/([a-z0-9_-]+)/i },
@@ -91,6 +93,7 @@ function jobWorkplaceType(job: JsonLdJob): string {
 export async function scanExternal(company: CompanySource): Promise<ScanResult> {
   const html = await fetchText(company.careersUrl);
   const embedded = detectEmbeddedProvider(html);
+  if (embedded?.provider === "gem") return scanGem(company, embedded.url);
   if (embedded?.provider === "ashby") return scanAshby(company, embedded.url);
   if (embedded?.provider === "greenhouse") return scanGreenhouse(company, embedded.url);
   if (embedded?.provider === "lever") return scanLever(company, embedded.url);

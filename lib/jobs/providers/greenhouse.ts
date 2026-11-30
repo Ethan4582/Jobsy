@@ -36,7 +36,7 @@ export async function scanGreenhouse(company: CompanySource, canonicalUrl = comp
     descriptionHtml: job.content || "",
     jobUrl: job.absolute_url,
     applyUrl: job.absolute_url,
-    publishedAt: job.first_published || job.updated_at || "",
+    publishedAt: job.first_published || "",
   }));
 
   return {

@@ -55,6 +55,7 @@ interface D1CompanyRow {
   scan_message: string;
   last_scanned_at: string;
   open_role_count: number;
+  profile_json?: string;
 }
 
 function toJob(row: D1JobRow): NormalizedJob {
@@ -99,6 +100,7 @@ function toCompany(row: D1CompanyRow): CompanyRecord {
     scanMessage: row.scan_message,
     lastScannedAt: row.last_scanned_at,
     openRoleCount: row.open_role_count,
+    profile: row.profile_json ? JSON.parse(row.profile_json) : {},
   };
 }
 
@@ -115,7 +117,7 @@ async function getD1(): Promise<D1Database | null> {
 }
 
 function jobSortDate(job: NormalizedJob): string {
-  return job.publishedAt || job.firstSeenAt;
+  return job.firstSeenAt;
 }
 
 function filterLocalJobs(snapshot: JobSnapshot, query: JobQuery): NormalizedJob[] {
@@ -136,7 +138,7 @@ function filterLocalJobs(snapshot: JobSnapshot, query: JobQuery): NormalizedJob[
       const haystack = [job.title, job.companyName, job.department, job.roleCategory, job.descriptionSnippet].join(" ").toLowerCase();
       return terms.every((term) => haystack.includes(term));
     })
-    .sort((a, b) => jobSortDate(b).localeCompare(jobSortDate(a)));
+    .sort((a, b) => jobSortDate(b).localeCompare(jobSortDate(a)) || a.id.localeCompare(b.id));
 }
 
 function ftsQuery(value: string): string {
@@ -190,7 +192,7 @@ export async function queryJobs(query: JobQuery = {}): Promise<JobQueryResult> {
       const where = conditions.join(" AND ");
       const countRow = await db.prepare(`SELECT COUNT(*) AS total FROM jobs j WHERE ${where}`).bind(...params).first<{ total: number }>();
       const result = await db
-        .prepare(`SELECT j.* FROM jobs j WHERE ${where} ORDER BY COALESCE(NULLIF(j.published_at, ''), j.first_seen_at) DESC LIMIT ? OFFSET ?`)
+        .prepare(`SELECT j.* FROM jobs j WHERE ${where} ORDER BY j.first_seen_at DESC, j.id ASC LIMIT ? OFFSET ?`)
         .bind(...params, limit, (page - 1) * limit)
         .all<D1JobRow>();
       const total = Number(countRow?.total || 0);
@@ -237,6 +239,16 @@ export async function getCompanies(): Promise<CompanyRecord[]> {
     }
   }
   return [...(await getLocalSnapshot()).companies].sort((a, b) => b.openRoleCount - a.openRoleCount || a.name.localeCompare(b.name));
+}
+
+export async function getJobByCompanyAndExternalId(company: string, externalId: string): Promise<NormalizedJob | null> {
+  const db = await getD1();
+  if (db) {
+    const row = await db.prepare("SELECT * FROM jobs WHERE company_slug = ? AND external_id = ? LIMIT 1")
+      .bind(company, externalId).first<D1JobRow>();
+    return row ? toJob(row) : null;
+  }
+  return (await getLocalSnapshot()).jobs.find((job) => job.companySlug === company && job.externalId === externalId) || null;
 }
 
 export async function getCompanyBySlug(slug: string): Promise<CompanyRecord | null> {

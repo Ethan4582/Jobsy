@@ -122,6 +122,19 @@ body {
   color: var(--color-ink);
 }
 
+.job-description {
+  line-height: 1.8;
+  overflow-wrap: anywhere;
+}
+
+main article > a {
+  transition: background-color 180ms ease;
+}
+
+main article > a:hover {
+  background-color: var(--muted);
+}
+
 a,
 button,
 input,

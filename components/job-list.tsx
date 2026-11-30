@@ -17,10 +17,10 @@ export function JobList({ jobs, companies = [] }: { jobs: NormalizedJob[]; compa
     );
   }
 
-  const websites = new Map(companies.map((company) => [company.slug, company.websiteUrl]));
+  const logos = new Map(companies.map((company) => [company.slug, company.profile?.logoUrl]));
   return (
     <div>
-      {jobs.map((job) => <JobRow key={job.id} job={job} websiteUrl={websites.get(job.companySlug)} />)}
+      {jobs.map((job) => <JobRow key={job.id} job={job} logoUrl={logos.get(job.companySlug)} />)}
     </div>
   );
 }

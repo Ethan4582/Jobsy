@@ -2,6 +2,7 @@ import { unlink } from "node:fs/promises";
 import { z } from "zod";
 import { mergeSnapshot, type ScanFailure } from "@/lib/jobs/merge";
 import { scanCompany } from "@/lib/jobs/providers";
+import { extractCompanyMetadata } from "@/lib/jobs/company-metadata";
 import type { CompanySource, JobSnapshot, ScanResult } from "@/lib/jobs/types";
 
 const companySchema = z.object({
@@ -10,7 +11,12 @@ const companySchema = z.object({
   careersUrl: z.url(),
   websiteUrl: z.union([z.literal(""), z.url()]),
   linkedinUrl: z.union([z.literal(""), z.url()]),
-  provider: z.enum(["ashby", "greenhouse", "lever", "keka", "external"]).optional(),
+  provider: z.enum(["ashby", "greenhouse", "lever", "keka", "gem", "external"]).optional(),
+  profile: z.object({
+    tagline: z.string().optional(), description: z.string().optional(),
+    logoUrl: z.union([z.literal(""), z.url()]).optional(),
+    contacts: z.array(z.object({ name: z.string(), role: z.string().optional(), url: z.url() })).optional(),
+  }).optional(),
 });
 
 function getArg(name: string): string | undefined {
@@ -65,7 +71,7 @@ function buildD1Sql(snapshot: JobSnapshot): string {
   for (const company of snapshot.companies) {
     statements.push(`INSERT INTO companies (
       slug, name, careers_url, canonical_careers_url, website_url, linkedin_url, provider,
-      scan_status, scan_message, last_scanned_at, open_role_count
+      scan_status, scan_message, last_scanned_at, open_role_count, profile_json
     ) VALUES (${[
       company.slug,
       company.name,
@@ -78,11 +84,12 @@ function buildD1Sql(snapshot: JobSnapshot): string {
       company.scanMessage,
       company.lastScannedAt,
       company.openRoleCount,
+      JSON.stringify(company.profile || {}),
     ].map(sqlValue).join(", ")}) ON CONFLICT(slug) DO UPDATE SET
       name=excluded.name, careers_url=excluded.careers_url, canonical_careers_url=excluded.canonical_careers_url,
       website_url=excluded.website_url, linkedin_url=excluded.linkedin_url, provider=excluded.provider,
       scan_status=excluded.scan_status, scan_message=excluded.scan_message, last_scanned_at=excluded.last_scanned_at,
-      open_role_count=excluded.open_role_count;`);
+      open_role_count=excluded.open_role_count, profile_json=excluded.profile_json;`);
   }
 
   for (const job of snapshot.jobs) {
@@ -127,7 +134,21 @@ async function main(): Promise<void> {
   const allCompanies = await loadCompanies();
   const limit = Number(getArg("limit") || allCompanies.length);
   const concurrency = Math.max(1, Number(getArg("concurrency") || 4));
-  const companies = allCompanies.slice(0, limit);
+  if (!Number.isInteger(limit) || limit < 1 || !Number.isInteger(concurrency) || concurrency > 20) {
+    throw new Error("Use a positive integer limit and concurrency between 1 and 20.");
+  }
+  const selected = getArg("company");
+  const candidates = (selected ? allCompanies.filter((company) => company.slug === selected) : allCompanies).slice(0, limit);
+  if (!candidates.length) throw new Error("No companies matched this scan.");
+  const seen = new Set<string>();
+  const companies = candidates.filter((company) => {
+    const url = new URL(company.careersUrl);
+    const key = `${url.origin}${url.pathname.replace(/\/+$/, "")}`;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+  console.log(`Skipped ${candidates.length - companies.length} duplicate source URLs.`);
   const previous = await loadSnapshot();
   const failures: ScanFailure[] = [];
 
@@ -135,6 +156,14 @@ async function main(): Promise<void> {
   const results = await mapConcurrent(companies, concurrency, async (company) => {
     try {
       const result = await scanCompany(company);
+      const priorProfile = previous.companies.find((item) => item.slug === company.slug)?.profile;
+      if (!priorProfile?.logoUrl || !priorProfile?.sourceDescription) {
+        try {
+          const url = company.websiteUrl || result.canonicalCareersUrl;
+          const response = await fetch(url, { signal: AbortSignal.timeout(8000) });
+          if (response.ok) result.company = { ...company, profile: { ...extractCompanyMetadata(await response.text(), url), ...company.profile } };
+        } catch { /* Optional branding must never fail a successful job scan. */ }
+      }
       console.log(`✓ ${company.name}: ${result.jobs.length} raw roles via ${result.provider}`);
       return result;
     } catch (error) {
@@ -147,6 +176,18 @@ async function main(): Promise<void> {
 
   const now = new Date().toISOString();
   const snapshot = mergeSnapshot(previous, companies, results.filter((result): result is ScanResult => result !== null), failures, now);
+  const priorByKey = new Map(previous.jobs.map((job) => [job.sourceKey, job]));
+  const counts = { new: 0, changed: 0, unchanged: 0, reopened: 0, closed: 0 };
+  for (const job of snapshot.jobs) {
+    if (job.lastSeenAt !== now && job.closedAt !== now) continue;
+    const old = priorByKey.get(job.sourceKey);
+    if (!old) counts.new++;
+    else if (job.status === "closed" && old.status === "open") counts.closed++;
+    else if (job.status === "open" && old.status === "closed") counts.reopened++;
+    else if (JSON.stringify({ ...old, lastSeenAt: now }) === JSON.stringify(job)) counts.unchanged++;
+    else counts.changed++;
+  }
+  console.log(`Changes: ${JSON.stringify(counts)}; failed companies: ${failures.length}`);
   await Bun.write("data/jobs.local.json.tmp", `${JSON.stringify(snapshot, null, 2)}\n`);
   await Bun.write("data/jobs.local.json", Bun.file("data/jobs.local.json.tmp"));
   await unlink("data/jobs.local.json.tmp").catch(() => undefined);
