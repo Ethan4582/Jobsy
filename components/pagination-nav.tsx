@@ -6,14 +6,16 @@ import {
   PaginationPrevious,
 } from "@/components/ui/pagination";
 
-export function PaginationNav({ page, pageCount, searchParams }: { page: number; pageCount: number; searchParams: Record<string, string | undefined> }) {
+export function PaginationNav({ page, pageCount, searchParams, basePath = "/jobs" }: { basePath?: string; page: number; pageCount: number; searchParams: Record<string, string | string[] | undefined> }) {
   if (pageCount <= 1) return null;
 
   function href(nextPage: number): string {
     const params = new URLSearchParams();
-    for (const [key, value] of Object.entries(searchParams)) if (value) params.set(key, value);
+    for (const [key, value] of Object.entries(searchParams)) {
+      for (const item of Array.isArray(value) ? value : value ? [value] : []) params.append(key, item);
+    }
     params.set("page", String(nextPage));
-    return `/jobs?${params.toString()}`;
+    return `${basePath}?${params.toString()}`;
   }
 
   return (

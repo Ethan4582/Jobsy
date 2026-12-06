@@ -26,10 +26,19 @@ export function ThreadsMark(props: IconProps) {
   );
 }
 
+/** Shared supplied brand artwork for SVG-based consumers. */
+export function JobsyMark(props: IconProps) {
+  return <svg viewBox="0 0 512 512" aria-hidden="true" {...props}><image href="/jobsy-logo.png" width="512" height="512" /></svg>;
+}
+
 export function XMark(props: IconProps) {
   return (
     <BrandIcon {...props}>
       <path d="M14.234 10.162 22.977 0h-2.072l-7.591 8.824L7.251 0H.258l9.168 13.343L.258 24H2.33l8.016-9.318L16.749 24h6.993zm-2.837 3.299-.929-1.329L3.076 1.56h3.182l5.965 8.532.929 1.329 7.754 11.09h-3.182z" />
     </BrandIcon>
   );
+}
+
+export function LinkedInMark(props: IconProps) {
+  return <BrandIcon {...props}><path d="M20.45 2H3.55C2.69 2 2 2.68 2 3.52v16.96C2 21.32 2.69 22 3.55 22h16.9c.86 0 1.55-.68 1.55-1.52V3.52C22 2.68 21.31 2 20.45 2ZM7.93 18.74H4.98V9.2h2.95v9.54ZM6.45 7.9a1.71 1.71 0 1 1 0-3.42 1.71 1.71 0 0 1 0 3.42Zm12.29 10.84H15.8V14.1c0-1.1-.02-2.52-1.54-2.52-1.54 0-1.78 1.2-1.78 2.44v4.72H9.54V9.2h2.82v1.3h.04c.4-.75 1.35-1.54 2.78-1.54 2.97 0 3.56 1.95 3.56 4.49v5.29Z" /></BrandIcon>;
 }

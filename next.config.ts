@@ -10,6 +10,13 @@ const nextConfig = {
     ],
   },
   poweredByHeader: false,
+  devIndicators: false as const,
+  async redirects() {
+    return [
+      { source: "/term", destination: "/terms-of-service", permanent: true },
+      { source: "/terms", destination: "/terms-of-service", permanent: true },
+    ];
+  },
   async headers() {
     return [
       {

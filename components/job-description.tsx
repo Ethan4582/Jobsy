@@ -1,24 +1,12 @@
-import { roleBrief } from "@/lib/jobs/presentation";
+import Markdown from "react-markdown";
+import remarkGfm from "remark-gfm";
 
-function InlineText({ text }: { text: string }) {
-  return text.split(/(\*\*[^*]+\*\*)/g).map((part, index) => part.startsWith("**") && part.endsWith("**")
-    ? <strong key={index} className="font-semibold text-foreground">{part.slice(2, -2)}</strong> : part);
-}
 export function JobDescription({ text }: { text: string }) {
-  const blocks: Array<{ kind: "paragraph" | "heading" | "list"; lines: string[] }> = [];
-  for (const line of roleBrief(text).split(/\n+/).filter(Boolean)) {
-    if (/^[•●▪*-]\s+/.test(line)) {
-      const value = line.replace(/^[•●▪*-]\s+/, "");
-      const previous = blocks.at(-1);
-      if (previous?.kind === "list") previous.lines.push(value);
-      else blocks.push({ kind: "list", lines: [value] });
-    } else blocks.push({ kind: line.startsWith("## ") ? "heading" : "paragraph", lines: [line.replace(/^## /, "")] });
-  }
-  return <div className="job-description mt-7 flex max-w-prose flex-col gap-5 text-sm text-foreground/90 sm:text-base">
-    {blocks.length ? blocks.map((block, index) => block.kind === "list"
-      ? <ul key={index} className="flex list-disc flex-col gap-3 pl-5 marker:text-muted-foreground">{block.lines.map((line, i) => <li key={i}><InlineText text={line} /></li>)}</ul>
-      : block.kind === "heading" ? <h3 key={index} className="mt-3 font-semibold text-foreground"><InlineText text={block.lines[0]} /></h3>
-      : <p key={index}><InlineText text={block.lines[0]} /></p>)
-      : <p>The full description is available on the original job posting.</p>}
+  return <div className="job-description full-job-description">
+    {text.trim() ? <Markdown skipHtml remarkPlugins={[remarkGfm]} components={{
+      h1: ({ children }) => <h3>{children}</h3>,
+      h2: ({ children }) => <h3>{children}</h3>,
+      a: ({ href, children }) => <a href={href} target="_blank" rel="noreferrer">{children}</a>,
+    }}>{text}</Markdown> : <p>The employer has not supplied a description. See the official posting for details.</p>}
   </div>;
 }

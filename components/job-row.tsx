@@ -1,6 +1,7 @@
+import { BookmarkButton } from "@/components/bookmark-button";
+import { bookmarkData } from "@/lib/bookmarks";
 import Link from "next/link";
 import { CompanyMark } from "@/components/company-mark";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -16,23 +17,25 @@ import type { CompanyRecord, NormalizedJob } from "@/lib/jobs/types";
 export function JobRow({
   job,
   company,
+  compactCompany = false,
+  showBookmark = true,
 }: {
   job: NormalizedJob;
   company?: CompanyRecord;
+  compactCompany?: boolean;
+  showBookmark?: boolean;
 }) {
-  const metadata = [
+  const location = locationLabel(job.locationRaw, job.locationType);
+  const meta = [
     job.employmentType !== "Unknown" ? job.employmentType : "",
-    job.department && job.department !== "Unknown" ? job.department : "",
-    job.roleCategory !== "Software Engineering" ? job.roleCategory : "",
+    job.family || "",
+    job.specialization || (job.roleCategory !== "Software Engineering" ? job.roleCategory : ""),
     job.salary,
-    locationLabel(job.locationRaw, job.locationType),
-  ].filter(
-    (value, index, values) =>
-      Boolean(value) &&
-      values.findIndex(
-        (candidate) => candidate.toLowerCase() === value.toLowerCase(),
-      ) === index,
-  );
+    job.experience,
+    location,
+    job.locationType !== "Unknown" && !location.toLowerCase().includes(job.locationType.toLowerCase()) ? job.locationType : "",
+  ].filter(Boolean);
+
   const sourceDate = job.publishedAt || job.firstSeenAt;
   const sourceDateLabel = job.publishedAt ? "Posted" : "Added to Jobsy";
 
@@ -45,35 +48,30 @@ export function JobRow({
           size="lg"
         />
         <CardDescription className="job-card-body">
-          <div className="job-card-company-line">
+          {!compactCompany ? <div className="job-card-company-line">
             <Link href={companyPath(job.companySlug)}>{job.companyName}</Link>
             {company?.profile?.tagline ? (
               <>
                 <span aria-hidden="true">•</span>
-                <span>{company.profile.tagline}</span>
+                <span className="job-card-tagline">{company.profile.tagline}</span>
               </>
             ) : null}
-            <time dateTime={sourceDate} title={sourceDateLabel}>
-              ({formatRelativeDate(sourceDate).toLowerCase()})
-            </time>
-          </div>
+
+          </div> : null}
           <CardTitle className="job-card-title">
             <Link href={jobPath(job)}>{job.title}</Link>
           </CardTitle>
-          {metadata.length ? (
-            <div className="job-card-metadata" aria-label="Job details">
-              {metadata.map((item) => (
-                <Badge key={item} variant="secondary">
-                  {item}
-                </Badge>
-              ))}
-            </div>
+          {meta.length ? (
+            <ul className="job-card-meta" aria-label="Job details">
+              {meta.map((label, index) => <li key={`${index}-${label}`}>{label}</li>)}
+            </ul>
           ) : null}
         </CardDescription>
-        <CardAction className="job-card-action">
-          <Button size="lg" render={<Link href={jobPath(job)} />}>
+        <CardAction className="job-card-action"><div className="job-action-controls">{showBookmark ? <BookmarkButton entry={bookmarkData(job, company)} /> : null}
+          <div className="job-apply-date"><Button className="apply-button" size="lg" render={<Link href={jobPath(job)} />}>
             Apply
           </Button>
+          <time dateTime={sourceDate} title={`${sourceDateLabel}: ${new Date(sourceDate).toLocaleDateString("en", { month: "short", day: "numeric", year: "numeric" })}`}>{sourceDateLabel} {formatRelativeDate(sourceDate)}</time></div></div>
         </CardAction>
       </CardHeader>
     </Card>

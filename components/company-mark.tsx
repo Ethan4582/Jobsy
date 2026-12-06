@@ -1,4 +1,3 @@
-import { Building2Icon } from "lucide-react";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 
 interface CompanyMarkProps {
@@ -18,7 +17,7 @@ export function CompanyMark({
         <AvatarImage src={logoUrl} alt="" className="object-contain" />
       ) : null}
       <AvatarFallback>
-        <Building2Icon aria-hidden="true" />
+        <span aria-hidden="true">{name.split(/\s+/).slice(0, 2).map(part => part[0]).join("").toUpperCase()}</span>
       </AvatarFallback>
     </Avatar>
   );

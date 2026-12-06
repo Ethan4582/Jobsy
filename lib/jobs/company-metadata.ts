@@ -30,5 +30,10 @@ export function extractCompanyMetadata(html: string, base: string): CompanyProfi
   $('script[type="application/ld+json"]').each((_, element) => {
     try { visit(JSON.parse($(element).text())); } catch { /* Optional malformed metadata. */ }
   });
+  if (!profile.logoUrl) {
+    const icon = $('link[rel="apple-touch-icon"], link[rel="icon"], link[rel="shortcut icon"]').first().attr("href");
+    const logoUrl = httpUrl(icon, base);
+    if (logoUrl) profile.logoUrl = logoUrl;
+  }
   return profile;
 }

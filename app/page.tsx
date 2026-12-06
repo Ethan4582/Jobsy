@@ -1,44 +1,77 @@
+import type { Metadata } from "next";
 import Link from "next/link";
-import { Badge } from "@/components/ui/badge";
+import { SearchIcon, ChevronDownIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { JobList } from "@/components/job-list";
 import { PageShell } from "@/components/page-shell";
-import { getCompanies, getRecentJobs } from "@/lib/jobs/repository";
+import { getCompanies, getRecentJobs, getSnapshotGeneratedAt } from "@/lib/jobs/repository";
 
+export const metadata: Metadata = { alternates: { canonical: "/" } };
 export const dynamic = "force-dynamic";
 
+const QUICK_TAGS = [
+  { label: "Backend", href: "/jobs?category=Backend" },
+  { label: "Frontend", href: "/jobs?category=Frontend" },
+  { label: "Full stack", href: "/jobs?category=Full+stack" },
+  { label: "AI / ML", href: "/jobs?category=AI+%2F+ML" },
+  { label: "Data", href: "/jobs?category=Data" },
+  { label: "Remote", href: "/jobs?locationType=Remote" },
+  { label: "India", href: "/jobs?country=India" },
+];
+
 export default async function HomePage() {
-  const [jobs, companies] = await Promise.all([
+  const [jobs, companies, generatedAt] = await Promise.all([
     getRecentJobs(30),
     getCompanies(),
+    getSnapshotGeneratedAt(),
   ]);
+  const openRoles = companies.reduce((sum, company) => sum + company.openRoleCount, 0);
+  const updated = generatedAt ? new Intl.DateTimeFormat("en", { month: "short", day: "numeric" }).format(
+    new Date(generatedAt),
+  ) : "Not scanned yet";
   return (
     <PageShell>
       <main id="main-content" className="page-width home-main">
         <section className="home-hero">
-          <div className="hero-copy">
-            <h1>Fresh software jobs, gathered at the source.</h1>
-            <ul className="hero-points">
-              <li>One feed across official company career portals.</li>
-              <li>Find openings that may never reach the large job boards.</li>
-              <li>Read the essentials here, then continue on the company site.</li>
-            </ul>
-            <div className="hero-actions">
-              <Button size="lg" render={<Link href="/jobs" />}>
-                Find a job
-              </Button>
-              <Button variant="link" render={<Link href="/companies" />}>Browse companies</Button>
-            </div>
-          </div>
+          <span className="hero-pill">
+            {openRoles.toLocaleString()} open roles · Updated {updated}
+          </span>
+          <h1>Fresh jobs, straight from the source.</h1>
+          <p className="hero-sub">
+            Find your next role on official company career pages. Free to browse, no account needed.
+          </p>
+          <form className="hero-search" action="/jobs" method="get" role="search">
+            <SearchIcon aria-hidden="true" />
+            <input
+              type="search"
+              name="q"
+              aria-label="Search jobs"
+              placeholder="Job title, skill, or company…"
+            />
+            <span className="hero-location"><select name="country" aria-label="Location" defaultValue="">
+              <option value="">Anywhere</option>
+              <option value="India">India</option>
+              <option value="United States">United States</option>
+              <option value="United Kingdom">United Kingdom</option>
+              <option value="Canada">Canada</option>
+            </select><ChevronDownIcon aria-hidden="true" /></span>
+            <Button type="submit" size="lg">
+              Search
+            </Button>
+          </form>
+          <nav className="hero-tags" aria-label="Browse by category">
+            {QUICK_TAGS.map((tag) => (
+              <Link key={tag.label} href={tag.href}>
+                {tag.label}
+              </Link>
+            ))}
+          </nav>
         </section>
         <section aria-labelledby="recent-jobs" className="home-feed">
-          <div className="section-heading">
+          <div className="section-heading compact">
             <div>
               <p className="eyebrow">The latest openings</p>
-              <h2 id="recent-jobs">
-                Recent roles<Badge variant="secondary">{jobs.length}</Badge>
-              </h2>
-              <p>Up to 30 newest openings in the current scan.</p>
+              <h2 id="recent-jobs">Recently added</h2>
             </div>
             <Button variant="link" render={<Link href="/jobs" />}>All jobs</Button>
           </div>

@@ -7,7 +7,7 @@ import type {
   ProviderJob,
   RoleCategory,
 } from "@/lib/jobs/types";
-import { roleBrief } from "@/lib/jobs/presentation";
+import { descriptionMarkdown } from "@/lib/jobs/markdown";
 
 const INDIA_LOCATIONS = [
   "india",
@@ -113,22 +113,26 @@ export function normalizeEmploymentType(
   title = "",
   description = "",
 ): EmploymentType {
-  const combined = `${value} ${title} ${description}`
-    .toLowerCase()
-    .replace(/[_-]/g, " ");
-  if (/intern|co op|apprentice/.test(combined)) return "Internship";
-  if (/contract|temporary|freelance/.test(combined)) return "Contract";
-  if (/part time/.test(combined)) return "Part-time";
-  if (/full time|fulltime|permanent|regular|employee/.test(combined)) return "Full-time";
+  function classify(input: string): EmploymentType | undefined {
+    const text = input.toLowerCase().replace(/[_-]/g, " ");
+    if (/\b(?:intern(?:ship)?|co op|apprentice(?:ship)?)\b/.test(text)) return "Internship";
+    if (/\b(?:contract(?:or)?|temporary|freelance)\b/.test(text)) return "Contract";
+    if (/\bpart\s*time\b/.test(text)) return "Part-time";
+    if (/\b(?:full\s*time|fulltime|permanent|regular|employee)\b/.test(text)) return "Full-time";
+  }
+  // Explicit ATS metadata wins over incidental wording in a long description.
+  const result = classify(value) || classify(title) || classify(description);
+  if (result) return result;
   return "Unknown";
 }
 
 export function normalizeLocationType(value = "", location = ""): LocationType {
-  const combined = `${value} ${location}`.toLowerCase();
-  if (/remote/.test(combined)) return "Remote";
-  if (/hybrid/.test(combined)) return "Hybrid";
-  if (/on[ -]?site|office/.test(combined)) return "On-site";
-  return "Unknown";
+  const classify = (text: string): LocationType | undefined => {
+    if (/\bremote\b/i.test(text)) return "Remote";
+    if (/\bhybrid\b/i.test(text)) return "Hybrid";
+    if (/on[ -]?site|\boffice\b/i.test(text)) return "On-site";
+  };
+  return classify(value) || classify(location) || "Unknown";
 }
 
 export function normalizeCountry(location = "", explicitCountry = ""): string {
@@ -180,7 +184,7 @@ export function normalizeProviderJob(
   existing?: NormalizedJob,
 ): NormalizedJob {
   const sourceDescription = stripHtml(job.descriptionHtml || job.descriptionText || "");
-  const description = roleBrief(sourceDescription);
+  const description = descriptionMarkdown(job.descriptionHtml || job.descriptionText || "", job.jobUrl);
   const sourceKey = `${provider}:${company.slug}:${job.externalId}`;
   const id = slugify(`${company.slug}-${job.externalId}`);
   const locationRaw = job.location?.trim() || "Location not listed";

@@ -1,183 +1,70 @@
+import { formatRelativeDate } from "@/lib/jobs/format";
+import { BookmarkButton } from "@/components/bookmark-button";
+import { bookmarkData } from "@/lib/bookmarks";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { CompanyHeading, CompanyInfo } from "@/components/company-info";
+import { CompanyMark } from "@/components/company-mark";
+import { companyJobsPath } from "@/components/company-profile";
 import { JobList } from "@/components/job-list";
 import { JobDescription } from "@/components/job-description";
 import { PageShell } from "@/components/page-shell";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import { Badge } from "@/components/ui/badge";
 import { Breadcrumb, BreadcrumbItem, BreadcrumbLink, BreadcrumbList, BreadcrumbPage, BreadcrumbSeparator } from "@/components/ui/breadcrumb";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Separator } from "@/components/ui/separator";
-import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
-import { displayDate } from "@/lib/jobs/format";
-import { companyPath, locationLabel } from "@/lib/jobs/presentation";
-import {
-  getCompanies,
-  getJobByCompanyAndExternalId,
-  getRelatedJobs,
-} from "@/lib/jobs/repository";
+import { companyPath, jobPath, locationLabel, officialJobOverview } from "@/lib/jobs/presentation";
+import { getCompanies, getJobByCompanyAndExternalId, getRelatedJobs } from "@/lib/jobs/repository";
 
 export const dynamic = "force-dynamic";
-interface Props {
-  params: Promise<{ id: string; jobId: string }>;
-}
+interface Props { params: Promise<{ id: string; jobId: string }> }
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { id, jobId } = await params;
   const job = await getJobByCompanyAndExternalId(id, jobId);
-  return { title: job ? `${job.title} at ${job.companyName}` : "Job" };
+  return { title: job ? `${job.title} at ${job.companyName}` : "Job", description: job?.descriptionSnippet, alternates: job ? { canonical: jobPath(job) } : undefined };
 }
 export default async function JobPage({ params }: Props) {
   const { id, jobId } = await params;
   const job = await getJobByCompanyAndExternalId(id, jobId);
   if (!job) notFound();
-  const [{ companyJobs, relatedJobs }, companies] = await Promise.all([
-    getRelatedJobs(job),
-    getCompanies(),
-  ]);
-  const company = companies.find((item) => item.slug === job.companySlug);
-  const originalLink = (
-    <Button
-      size="lg"
-      render={<a href={job.jobUrl} target="_blank" rel="noreferrer" />}
-    >
-      Read original job
-    </Button>
-  );
-  return (
-    <PageShell>
-      <main id="main-content" className="page-width page-main job-detail">
-        <Breadcrumb className="mb-8"><BreadcrumbList><BreadcrumbItem><BreadcrumbLink render={<Link href="/jobs" />}>Jobs</BreadcrumbLink></BreadcrumbItem><BreadcrumbSeparator /><BreadcrumbItem><BreadcrumbLink render={<Link href={companyPath(job.companySlug)} />}>{job.companyName}</BreadcrumbLink></BreadcrumbItem><BreadcrumbSeparator /><BreadcrumbItem><BreadcrumbPage>{job.title}</BreadcrumbPage></BreadcrumbItem></BreadcrumbList></Breadcrumb>
-        <div className="profile-layout">
-          <article className="min-w-0 role-article">
-            <Badge variant="secondary">{job.roleCategory}</Badge>
-            <h1 className="role-title">{job.title}</h1>
-            <p className="mt-4 text-muted-foreground">
-              <Link
-                href={companyPath(job.companySlug)}
-                className="text-foreground hover:underline"
-              >
-                {job.companyName}
-              </Link>{" "}
-              · {locationLabel(job.locationRaw, job.locationType)}
-            </p>
-            {job.status === "closed" ? (
-              <Alert className="mt-5"><AlertTitle>Role closed</AlertTitle><AlertDescription>This role is no longer listed. Explore the openings below.</AlertDescription></Alert>
-            ) : (
-              <div className="mt-6 lg:hidden">{originalLink}</div>
-            )}
-            <Separator className="my-8" />
-            <section aria-labelledby="role-heading">
-              <h2 id="role-heading" className="font-display text-xl font-bold">
-                Role at a glance
-              </h2>
-              <p className="mt-2 text-xs text-muted-foreground">
-                Selected excerpts from the employer. Read the original for all
-                requirements and details.
-              </p>
-              <JobDescription text={job.description} />
-            </section>
-            <Button className="mt-8" variant="link" render={<a href={job.jobUrl} target="_blank" rel="noreferrer" />}>Full description on the company site</Button>
-          </article>
-          <Card className="metadata-card role-metadata">
-            <CardHeader><CardTitle>Job details</CardTitle></CardHeader>
-            <CardContent>
-            {job.status === "open" ? (
-              <div className="hidden lg:block">
-                {originalLink}
-                <Separator className="my-6" />
-              </div>
-            ) : null}
-            <dl className="mt-5 flex flex-col gap-5 text-sm [&_dt]:text-xs [&_dt]:text-muted-foreground [&_dd]:mt-1.5 [&_dd]:leading-relaxed">
-              <div>
-                <dt>Company</dt>
-                <dd>
-                  <Link
-                    href={companyPath(job.companySlug)}
-                    className="font-medium text-primary hover:underline"
-                  >
-                    {job.companyName}
-                  </Link>
-                </dd>
-                {company?.linkedinUrl ? (
-                  <dd>
-                    <a
-                      href={company.linkedinUrl}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="text-primary hover:underline"
-                    >
-                      LinkedIn
-                    </a>
-                  </dd>
-                ) : null}
-              </div>
-              <div>
-                <dt>Location</dt>
-                <dd>{locationLabel(job.locationRaw, job.locationType)}</dd>
-              </div>
-              {job.employmentType !== "Unknown" ? (
-                <div>
-                  <dt>Employment</dt>
-                  <dd>{job.employmentType}</dd>
-                </div>
-              ) : null}
-              {job.salary ? (
-                <div>
-                  <dt>Compensation</dt>
-                  <dd>{job.salary}</dd>
-                </div>
-              ) : null}
-              <div>
-                <dt>First found on Jobsy</dt>
-                <dd>
-                  <time dateTime={job.firstSeenAt}>
-                    {displayDate(job.firstSeenAt)}
-                  </time>
-                </dd>
-              </div>
-              <div>
-                <dt>Last checked</dt>
-                <dd>
-                  <time dateTime={job.lastSeenAt}>
-                    {displayDate(job.lastSeenAt)}
-                  </time>
-                </dd>
-              </div>
-              {job.publishedAt ? (
-                <div>
-                  <dt>Published · reported by {job.provider}</dt>
-                  <dd>
-                    <time dateTime={job.publishedAt}>
-                      {displayDate(job.publishedAt)}
-                    </time>
-                  </dd>
-                </div>
-              ) : null}
-            </dl>
-            </CardContent>
-          </Card>
-        </div>
-        <section
-          aria-label="Explore more roles"
-          className="mt-14"
-        >
-          <Separator className="mb-6" />
-          <Tabs defaultValue="company">
-            <TabsList variant="line">
-              <TabsTrigger value="company">More from company</TabsTrigger>
-              <TabsTrigger value="related">Related roles</TabsTrigger>
-            </TabsList>
-            <TabsContent value="company" className="mt-5">
-              <JobList jobs={companyJobs} companies={companies} />
-            </TabsContent>
-            <TabsContent value="related" className="mt-5">
-              <JobList jobs={relatedJobs} companies={companies} />
-            </TabsContent>
-          </Tabs>
-        </section>
-      </main>
-    </PageShell>
-  );
+  const [{ companyJobs, relatedJobs }, companies] = await Promise.all([getRelatedJobs(job), getCompanies()]);
+  const company = companies.find(item => item.slug === job.companySlug);
+  const visa = job.description.match(/(?:will (?:provide |offer )?(?:visa )?sponsor(?:ship)?|visa sponsorship (?:is )?(?:available|provided|not available)|(?:cannot|do not|does not|will not) (?:provide |offer )?(?:visa )?sponsor(?:ship)?)/i)?.[0];
+  const sourceDate = job.publishedAt || job.firstSeenAt;
+  const details = [
+    { label: "Job type", value: job.employmentType !== "Unknown" ? job.employmentType : "" },
+    { label: "Role", value: [job.family, job.specialization || job.roleCategory].filter(Boolean).join(" / ") },
+    { label: "Experience", value: job.experience },
+    { label: "Workplace", value: job.locationType !== "Unknown" ? job.locationType : "" },
+    { label: "Country", value: job.country && job.country !== "Unspecified" ? job.country : "" },
+    { label: "Department", value: job.department },
+    { label: "Visa", value: visa },
+  ].filter(item => item.value);
+  return <PageShell><main id="main-content" className="page-width page-main job-detail">
+    <Breadcrumb className="breadcrumbs profile-breadcrumbs"><BreadcrumbList>
+      <BreadcrumbItem><BreadcrumbLink render={<Link href="/" />}>Home</BreadcrumbLink></BreadcrumbItem><BreadcrumbSeparator />
+      <BreadcrumbItem><BreadcrumbLink render={<Link href={companyPath(job.companySlug)} />}>{job.companyName}</BreadcrumbLink></BreadcrumbItem><BreadcrumbSeparator />
+      <BreadcrumbItem><BreadcrumbPage>{job.title}</BreadcrumbPage></BreadcrumbItem>
+    </BreadcrumbList></Breadcrumb>
+    <div className="company-detail-layout">
+      <article className="company-detail-main">
+        {company ? <CompanyHeading company={company} headingLevel="h2" /> : <p>{job.companyName}</p>}
+        <Card className="job-apply-card">
+          <CardHeader><div className="job-title-apply"><CardTitle><h1>{job.title}</h1></CardTitle><div className="job-action-controls"><BookmarkButton entry={bookmarkData(job, company)} />{job.status === "open" ? <div className="job-apply-date"><Button className="apply-button" size="lg" render={<a href={officialJobOverview(job)} target="_blank" rel="noreferrer" />}>Apply</Button><time dateTime={sourceDate}>{job.publishedAt ? "Posted" : "Added"} {formatRelativeDate(sourceDate)}</time></div> : null}</div></div><p className="job-summary-location">{[job.salary, locationLabel(job.locationRaw, job.locationType)].filter(Boolean).join(" • ")}</p></CardHeader>
+          <CardContent>
+            <dl className="job-summary-grid">{details.map(item => <div key={item.label}><dt>{item.label}</dt><dd>{item.value}</dd></div>)}</dl>
+            {job.status === "closed" ? <Alert><AlertTitle>Role closed</AlertTitle><AlertDescription>This role is no longer listed. Explore the openings below.</AlertDescription></Alert> : null}
+          </CardContent>
+        </Card>
+        <section aria-labelledby="role-heading" className="role-description-section"><h2 id="role-heading">About the role</h2><JobDescription text={job.description} /></section>
+        <p className="job-independence-notice">Jobsy is an independent platform providing information about job openings. We are not affiliated with {job.companyName} and do not process applications. <Link href="/terms-of-service">Terms of Service</Link>.</p>
+      </article>
+      <aside className="company-detail-aside" aria-label="Company information and similar jobs">
+        {company ? <CompanyInfo company={company} jobId={job.id} /> : null}
+        {relatedJobs.length ? <Card className="similar-jobs-card"><CardHeader><CardTitle>Similar jobs</CardTitle></CardHeader><CardContent><ul>{relatedJobs.map(related => <li key={related.id}><Link href={jobPath(related)}><CompanyMark name={related.companyName} logoUrl={companies.find(item => item.slug === related.companySlug)?.profile?.logoUrl} /><div><span>{related.companyName}</span><strong>{related.title}</strong></div></Link></li>)}</ul></CardContent></Card> : null}
+      </aside>
+    </div>
+    {companyJobs.length ? <section className="more-company-jobs" aria-labelledby="more-company-heading"><div className="company-section-heading"><h2 id="more-company-heading">More from {job.companyName}</h2><Link href={companyJobsPath(job.companySlug)}>Browse all</Link></div><JobList showBookmark={false} compactCompany jobs={companyJobs} companies={companies} /></section> : null}
+  </main></PageShell>;
 }

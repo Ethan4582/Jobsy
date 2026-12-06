@@ -20,11 +20,14 @@ const companySchema = z.object({
       tagline: z.string().optional(),
       description: z.string().optional(),
       logoUrl: z.union([z.literal(""), z.url()]).optional(),
+      logoSource: z.enum(["website", "ats", "manual"]).optional(),
+      logoSourceUrl: z.url().optional(),
       contacts: z
         .array(
           z.object({
             name: z.string(),
             role: z.string().optional(),
+            photoUrl: z.url().optional(),
             url: z.url(),
           }),
         )
@@ -280,7 +283,7 @@ async function main(): Promise<void> {
                 ...company,
                 profile: {
                   ...extractCompanyMetadata(await response.text(), url),
-                  ...company.profile,
+                  ...result.company.profile,
                 },
               };
           } catch {

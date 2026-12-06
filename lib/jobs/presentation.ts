@@ -50,3 +50,14 @@ export function roleBrief(text: string): string {
   while (result.at(-1)?.startsWith("## ")) result.pop();
   return result.join("\n");
 }
+
+/** Visitors review the official posting before choosing the employer's application form. */
+export function officialJobOverview(job: Pick<NormalizedJob, "jobUrl" | "applyUrl">): string {
+  const value = job.jobUrl || job.applyUrl;
+  try {
+    const url = new URL(value);
+    if (!['http:', 'https:'].includes(url.protocol)) return "";
+    url.pathname = url.pathname.replace(/\/application\/?$/, "");
+    return url.href;
+  } catch { return ""; }
+}

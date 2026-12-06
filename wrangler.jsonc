@@ -17,6 +17,12 @@
       "migrations_dir": "migrations"
     }
   ],
+  "r2_buckets": [
+    {
+      "binding": "LOGOS",
+      "bucket_name": "replace-with-r2-bucket-name"
+    }
+  ],
   "observability": {
     "enabled": true
   }

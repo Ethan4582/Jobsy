@@ -9,6 +9,12 @@ export const metadata: Metadata = {
   title: { default: "Jobsy — fresh software roles", template: "%s · Jobsy" },
   description: "A focused feed of recent software engineering jobs from company career pages.",
   metadataBase: new URL(siteUrl),
+  openGraph: { title: "Jobsy — fresh software roles", description: "Discover your next role, straight from company career pages.", images: [{ url: "/jobsy-logo.png", width: 512, height: 512, alt: "Jobsy" }] },
+  twitter: { card: "summary", images: ["/jobsy-logo.png"] },
+  icons: {
+    icon: "/icon.png",
+    apple: "/apple-icon.png",
+  },
 };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {

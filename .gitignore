@@ -23,10 +23,6 @@ data/jobs.local.json.tmp
 # enter the public repository.
 data/*
 !data/README.md
-V1.md
-V2.md
-ui-blueprint.md
 instruction.md
-# Personal operating notes and architecture views
-/docs/status.md
-/docs/status.html
+# Internal planning / design / implementation docs (local-only; docs/CLOUDFLARE.md stays public)
+/docs/internal/

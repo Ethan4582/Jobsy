@@ -133,3 +133,9 @@ describe("job normalization", () => {
       .toBe("Hello & welcome\n• One\n• Two");
   });
 });
+
+it("prefers explicit provider employment/workplace data over incidental description wording", () => {
+  expect(normalizeEmploymentType("FullTime", "Engineer", "Build internal tools alongside contractors and interns.")).toBe("Full-time");
+  expect(normalizeEmploymentType("", "Engineer", "Maintain internal infrastructure.")).toBe("Unknown");
+  expect(normalizeLocationType("Hybrid", "Remote-friendly office")).toBe("Hybrid");
+});

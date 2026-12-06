@@ -3,19 +3,19 @@
   --color-paper-2: #f5f5f2;
   --color-surface: #ffffff;
   --color-surface-strong: #eeede8;
-  --color-rule: #e7e5df;
-  --color-rule-strong: #85877f;
+  --color-rule: #dfe3e9;
+  --color-rule-strong: #98a1ad;
   --color-neutral: #6a6b63;
   --color-muted: #62645e;
   --color-ink-soft: #393b35;
   --color-ink: #181b16;
-  --brand: #f97316;
-  --brand-ink: #a3390b;
-  --color-link: #1677b8;
+  --brand: #1649f5;
+  --brand-ink: #181b16;
+  --color-link: #181b16;
   --color-accent-hover: #252820;
-  --color-accent-soft: #fff3e9;
+  --color-accent-soft: #f2f2f0;
   --color-accent-ink: #ffffff;
-  --color-focus: #a3390b;
+  --color-focus: #181b16;
   --color-success: #28643d;
   --color-success-soft: #edf4ee;
   --color-warning: #895114;
@@ -24,6 +24,8 @@
   --font-body: "Whitney SSm", "Manrope Variable", ui-sans-serif, sans-serif;
   --font-display:
     "Bricolage Grotesque Variable", "Whitney SSm", ui-sans-serif, sans-serif;
+  --font-serif:
+    "Iowan Old Style", "Palatino Linotype", "URW Palladio L", P052, serif;
   --font-mono: ui-monospace, "SFMono-Regular", monospace;
   --text-xs: 0.75rem;
   --text-sm: 0.875rem;

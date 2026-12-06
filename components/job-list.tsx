@@ -13,9 +13,13 @@ import type { CompanyRecord, NormalizedJob } from "@/lib/jobs/types";
 export function JobList({
   jobs,
   companies = [],
+  compactCompany = false,
+  showBookmark = true,
 }: {
   jobs: NormalizedJob[];
   companies?: CompanyRecord[];
+  compactCompany?: boolean;
+  showBookmark?: boolean;
 }) {
   if (jobs.length === 0) {
     return (
@@ -38,7 +42,7 @@ export function JobList({
   return (
     <div className="job-list">
       {jobs.map((job) => (
-        <JobRow key={job.id} job={job} company={companyBySlug.get(job.companySlug)} />
+        <JobRow showBookmark={showBookmark} compactCompany={compactCompany} key={job.id} job={job} company={companyBySlug.get(job.companySlug)} />
       ))}
     </div>
   );

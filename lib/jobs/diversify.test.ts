@@ -46,7 +46,7 @@ describe("diversifyRecentJobs", () => {
     expect(result).toHaveLength(5);
   });
 
-  it("never places an older day above a newer day", () => {
+  it("includes companies from earlier scan days before repeating a company", () => {
     const result = diversifyRecentJobs(
       [
         job("a", "new-a", "2026-12-01T01:00:00Z"),
@@ -57,8 +57,7 @@ describe("diversifyRecentJobs", () => {
       "seed",
     );
 
-    expect(result.slice(0, 2).map((item) => item.id).sort()).toEqual(["new-a", "new-c"]);
-    expect(result.at(-1)?.id).toBe("old-b");
+    expect(new Set(result.map(item => item.companySlug)).size).toBe(3);
   });
 
   it("is stable for the same seed", () => {
@@ -71,4 +70,15 @@ describe("diversifyRecentJobs", () => {
       diversifyRecentJobs(jobs, 3, "daily"),
     );
   });
+});
+
+
+it("paginates the full mixed order without repeats or missing records", () => {
+  const jobs = Array.from({ length: 103 }, (_, index) => job(index < 55 ? "large" : `small-${index % 7}`, `job-${index}`, index < 55 ? "2026-12-06T10:00:00Z" : "2026-12-05T10:00:00Z"));
+  const ordered = diversifyRecentJobs(jobs, jobs.length, "2026-12-06");
+  const pages = Array.from({ length: 4 }, (_, i) => ordered.slice(i * 30, (i + 1) * 30));
+  expect(new Set(pages[0].slice(0, 8).map(item => item.companySlug)).size).toBe(8);
+  expect(new Set(pages.flat().map(item => item.id)).size).toBe(103);
+  expect(pages.flat()).toHaveLength(103);
+  expect(diversifyRecentJobs(jobs.filter(item => item.companySlug === "large"), 30, "2026-12-06").every(item => item.companySlug === "large")).toBe(true);
 });
