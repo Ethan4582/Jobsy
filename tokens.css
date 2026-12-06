@@ -1,30 +1,32 @@
-/* Hallmark · genre: editorial · macrostructure: Index-First · theme: custom cool-paper · enrichment: none · nav: N1a · footer: Ft2 · audience: job seekers · action: discover and apply · tone: editorial-utilitarian */
 :root {
-  --color-paper: oklch(99.2% 0.005 245);
-  --color-paper-2: oklch(97.8% 0.007 245);
-  --color-surface: oklch(99.7% 0.005 245);
-  --color-surface-strong: oklch(95.7% 0.013 245);
-  --color-rule: oklch(88.2% 0.015 252);
-  --color-rule-strong: oklch(78.2% 0.025 252);
-  --color-neutral: oklch(55.5% 0.035 255);
-  --color-muted: oklch(45.5% 0.04 258);
-  --color-ink-soft: oklch(31% 0.045 260);
-  --color-ink: oklch(18.5% 0.045 260);
-  --color-accent: oklch(42% 0.17 263);
-  --color-accent-hover: oklch(35% 0.15 263);
-  --color-accent-soft: oklch(94.2% 0.035 250);
-  --color-accent-ink: oklch(98.8% 0.006 245);
-  --color-focus: oklch(61% 0.19 248);
-  --color-success: oklch(48% 0.13 145);
-  --color-success-soft: oklch(95% 0.04 145);
-  --color-warning: oklch(58% 0.14 75);
-  --color-error: oklch(51% 0.2 28);
-  --color-error-soft: oklch(95% 0.035 28);
-
-  --font-display: "Bricolage Grotesque Variable", "Whitney SSm", ui-sans-serif, sans-serif;
+  --color-paper: #ffffff;
+  --color-paper-2: #f5f5f2;
+  --color-surface: #ffffff;
+  --color-surface-strong: #eeede8;
+  --color-rule: #dfe3e9;
+  --color-rule-strong: #98a1ad;
+  --color-neutral: #6a6b63;
+  --color-muted: #62645e;
+  --color-ink-soft: #393b35;
+  --color-ink: #181b16;
+  --brand: #1649f5;
+  --brand-ink: #181b16;
+  --color-link: #181b16;
+  --color-accent-hover: #252820;
+  --color-accent-soft: #f2f2f0;
+  --color-accent-ink: #ffffff;
+  --color-focus: #181b16;
+  --color-success: #28643d;
+  --color-success-soft: #edf4ee;
+  --color-warning: #895114;
+  --color-error: #ad2828;
+  --color-error-soft: #fff0ed;
   --font-body: "Whitney SSm", "Manrope Variable", ui-sans-serif, sans-serif;
+  --font-display:
+    "Bricolage Grotesque Variable", "Whitney SSm", ui-sans-serif, sans-serif;
+  --font-serif:
+    "Iowan Old Style", "Palatino Linotype", "URW Palladio L", P052, serif;
   --font-mono: ui-monospace, "SFMono-Regular", monospace;
-
   --text-xs: 0.75rem;
   --text-sm: 0.875rem;
   --text-base: 1rem;
@@ -32,8 +34,7 @@
   --text-lg: 1.25rem;
   --text-xl: 1.5rem;
   --text-2xl: 2rem;
-  --text-display: clamp(2.1rem, 5vw, 3.5rem);
-
+  --text-display: clamp(2.5rem, 5vw, 4rem);
   --space-3xs: 0.125rem;
   --space-2xs: 0.25rem;
   --space-xs: 0.5rem;
@@ -43,17 +44,13 @@
   --space-xl: 2.5rem;
   --space-2xl: 4rem;
   --space-3xl: 6rem;
-
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
   --ease-in: cubic-bezier(0.7, 0, 0.84, 0);
   --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
   --dur-instant: 100ms;
   --dur-short: 180ms;
   --dur-medium: 280ms;
-
   --rule-hairline: 1px;
-  --radius-sm: 0.375rem;
-  --radius-md: 0.625rem;
-  --radius-lg: 0.875rem;
   --radius-full: 999px;
+  --radius-job-card: 6px;
 }

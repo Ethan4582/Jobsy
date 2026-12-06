@@ -1,8 +1,10 @@
-export type Provider = "ashby" | "greenhouse" | "lever" | "keka" | "external";
+export type Provider =
+  "ashby" | "greenhouse" | "lever" | "keka" | "gem" | "external";
 
 export type JobStatus = "open" | "closed";
 
-export type EmploymentType = "Full-time" | "Part-time" | "Contract" | "Internship" | "Unknown";
+export type EmploymentType =
+  "Full-time" | "Part-time" | "Contract" | "Internship" | "Unknown";
 
 export type LocationType = "Remote" | "Hybrid" | "On-site" | "Unknown";
 
@@ -21,6 +23,45 @@ export type RoleCategory =
   | "Solutions"
   | "Software Engineering";
 
+/**
+ * Broader role family taxonomy (V1 revamp, additive): covers every role a
+ * supported source lists, not only engineering. `specialization` is the
+ * finer-grained role within a family (e.g. family "Engineering",
+ * specialization "Backend"). Both are optional/blank until the scanner and
+ * enrichment batch are updated to populate them — existing `roleCategory`
+ * keeps working unchanged in the meantime.
+ */
+export type RoleFamily =
+  | "Engineering"
+  | "Data"
+  | "Design"
+  | "Product"
+  | "Sales"
+  | "Marketing"
+  | "Operations"
+  | "Finance"
+  | "HR / Recruiting"
+  | "Support"
+  | "Other";
+
+export interface JobEnrichmentState {
+  version: 1;
+  contentHash: string;
+  enrichedAt: string;
+  fields: string[];
+}
+
+export interface CompanyProfileData {
+  tagline?: string;
+  description?: string;
+  logoUrl?: string;
+  logoSource?: "website" | "ats" | "manual";
+  logoSourceUrl?: string;
+  sourceDescription?: string;
+  enrichedAt?: string;
+  contacts?: Array<{ name: string; role?: string; url: string; photoUrl?: string }>;
+}
+
 export interface CompanySource {
   name: string;
   slug: string;
@@ -28,6 +69,7 @@ export interface CompanySource {
   websiteUrl: string;
   linkedinUrl: string;
   provider?: Provider;
+  profile?: CompanyProfileData;
 }
 
 export interface CompanyRecord extends CompanySource {
@@ -49,6 +91,10 @@ export interface NormalizedJob {
   title: string;
   department: string;
   roleCategory: RoleCategory;
+  /** Blank until populated — see RoleFamily. */
+  family?: RoleFamily | "";
+  /** Blank until populated — see RoleFamily. */
+  specialization?: string;
   locationRaw: string;
   locationType: LocationType;
   country: string;
@@ -64,6 +110,7 @@ export interface NormalizedJob {
   lastSeenAt: string;
   closedAt: string;
   status: JobStatus;
+  enrichment?: JobEnrichmentState;
 }
 
 export interface ProviderJob {
@@ -98,14 +145,38 @@ export interface JobSnapshot {
   jobs: NormalizedJob[];
 }
 
+export type ScanDeltaChange = "new" | "changed" | "reopened" | "closed";
+
+export interface ScanDelta {
+  version: 1;
+  scanId: string;
+  generatedAt: string;
+  summary: {
+    companies: number;
+    jobs: Record<ScanDeltaChange, number>;
+  };
+  companies: Array<{
+    change: "new" | "changed";
+    record: CompanyRecord;
+  }>;
+  jobs: Array<{
+    change: ScanDeltaChange;
+    record: NormalizedJob;
+  }>;
+}
+
 export interface JobQuery {
   q?: string;
-  category?: string;
-  locationType?: string;
-  country?: string;
-  employmentType?: string;
+  family?: string;
+  specialization?: string;
+  category?: string | string[];
+  locationType?: string | string[];
+  country?: string | string[];
+  employmentType?: string | string[];
   date?: string;
   company?: string;
+  excludeCompany?: string;
+  excludeId?: string;
   page?: number;
   limit?: number;
 }
@@ -115,4 +186,43 @@ export interface JobQueryResult {
   total: number;
   page: number;
   pageCount: number;
+}
+
+/** Field-level admin override (`content_overrides` table). Scan merge must honor these. */
+export interface ContentOverride {
+  recordType: "job" | "company";
+  recordId: string;
+  field: string;
+  value: string;
+  updatedAt: string;
+}
+
+/** Apply-button click counters (`apply_clicks` table). */
+export interface ApplyClickCounter {
+  jobId: string;
+  totalClicks: number;
+  uniqueClicks: number;
+  lastClickedAt: string;
+}
+
+/** Transient visitor-suggested company (`submissions` table). Admin copies then deletes. */
+export interface CompanySubmission {
+  id: string;
+  careersUrl: string;
+  companyName: string;
+  websiteOrLinkedinUrl: string;
+  context: string;
+  submittedAt: string;
+}
+
+export type JobReportKind = "expired" | "broken_url";
+
+/** Transient visitor report (`reports` table). Resolved by a targeted re-scan, then deleted. */
+export interface JobReport {
+  id: string;
+  jobId: string;
+  companySlug: string;
+  kind: JobReportKind;
+  reportedAt: string;
+  reporterHash: string;
 }

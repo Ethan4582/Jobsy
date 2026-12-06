@@ -1,10 +1,15 @@
 import { SiteFooter } from "@/components/site-footer";
 import { SiteHeader } from "@/components/site-header";
+import { getNavFacets } from "@/lib/jobs/repository";
 
-export function PageShell({ children }: { children: React.ReactNode }) {
+export async function PageShell({ children }: { children: React.ReactNode }) {
+  const navFacets = await getNavFacets().catch(() => ({
+    countries: [],
+    categories: [],
+  }));
   return (
     <>
-      <SiteHeader />
+      <SiteHeader navFacets={navFacets} />
       {children}
       <SiteFooter />
     </>

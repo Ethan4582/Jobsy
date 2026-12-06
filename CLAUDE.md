@@ -1,6 +1,9 @@
 # Jobsy agent guide
 
-Read the personal wiki first: `~/Desktop/Ethan/Ethan-Wiki/CLAUDE.md`. Jobsy project context belongs under `repos/jobsy/` in that wiki.
+Read the personal wiki first: `~/Desktop/Ethan/Ethan-Wiki/CLAUDE.md`. Jobsy project context lives under `~/Desktop/Ethan/Ethan-Wiki/repos/jobsy/` (`overview.md`, `gotchas.md`).
+
+- **Wiki-first on model switch / new session:** Check `repos/jobsy/` in the wiki for project context instead of reloading full chat history.
+- **Verify when needed:** Treat the wiki as a fast starting context, not a strict source of truth. If an answer is missing or needs verification, fall back to reading the repo files directly.
 
 ## Repository boundary
 

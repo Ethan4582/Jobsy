@@ -1,0 +1,46 @@
+import { JobShare } from "@/components/job-share";
+import Link from "next/link";
+import { LinkIcon, SquareArrowOutUpRightIcon, UsersIcon } from "lucide-react";
+import { LinkedInMark } from "@/components/brand-icons";
+import { ContactLink } from "@/components/contact-photo";
+import { CompanyMark } from "@/components/company-mark";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
+import { getCompanyLocations } from "@/lib/jobs/repository";
+import { companyPath } from "@/lib/jobs/presentation";
+import type { CompanyRecord } from "@/lib/jobs/types";
+
+export function CompanyHeading({ company, headingLevel = "h1", share }: { company: CompanyRecord; headingLevel?: "h1" | "h2"; share?: { url: string; text: string } }) {
+  const Heading = headingLevel;
+  const shareData = share || { url: `${(process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000").replace(/\/$/, "")}${companyPath(company.slug)}`, text: [company.name, company.profile?.tagline, `${company.openRoleCount} open roles`].filter(Boolean).join(" · ") };
+  return <header className="company-profile-heading">
+    <CompanyMark name={company.name} logoUrl={company.profile?.logoUrl} size="lg" />
+    <div><div className="company-heading-title"><Heading><Link href={companyPath(company.slug)}>{company.name}</Link></Heading><JobShare {...shareData} /></div>{company.profile?.tagline ? <p>{company.profile.tagline}</p> : null}</div>
+  </header>;
+}
+
+export async function CompanyInfo({ company, jobId }: { company: CompanyRecord; jobId?: string }) {
+  const locations = await getCompanyLocations(company.slug);
+  const links = [
+    { label: "Website", url: company.websiteUrl, Icon: LinkIcon },
+    { label: "LinkedIn", url: company.linkedinUrl, Icon: LinkedInMark },
+    { label: "Careers", url: company.canonicalCareersUrl || company.careersUrl, Icon: SquareArrowOutUpRightIcon },
+  ].filter(link => link.url);
+  return <>
+    <Card className="company-info-card">
+      <CardHeader>
+        <CardTitle>{company.name}</CardTitle>
+      </CardHeader>
+      <CardContent><dl>
+        <div><dt>Open jobs</dt><dd><Link className="company-open-jobs" href={`/companies/${encodeURIComponent(company.slug)}/jobs`} aria-label={`View all ${company.openRoleCount} open jobs at ${company.name}`}>{company.openRoleCount > 0 ? company.openRoleCount : "Not hiring"}</Link></dd></div>
+        {locations.length ? <div><dt>Location</dt><dd>{[...new Set(locations)].slice(0, 3).join(" / ")}</dd></div> : null}
+
+      </dl></CardContent>
+      <CardFooter className="company-info-footer"><div className="company-info-links">{links.map(({ label, url, Icon }) => <a key={label} href={url} target="_blank" rel="noreferrer" aria-label={`${company.name} ${label}`} title={label}><Icon aria-hidden="true" /></a>)}</div><Button variant="outline" className="raise-issue-button" render={<Link href={`/issue?${new URLSearchParams({ company: company.slug, ...(jobId ? { job: jobId } : {}) })}`} />}>Raise an issue</Button></CardFooter>
+    </Card>
+    <Card className="company-contact-card">
+      <CardHeader><CardTitle><UsersIcon aria-hidden="true" />Contacts</CardTitle></CardHeader>
+      <CardContent>{company.profile?.contacts?.length ? <ul>{company.profile.contacts.map(contact => <li key={contact.url}><ContactLink key={contact.photoUrl || "no-photo"} src={contact.photoUrl} name={contact.name} url={contact.url} /></li>)}</ul> : <p className="contact-empty">No contacts provided.</p>}</CardContent>
+    </Card>
+  </>;
+}

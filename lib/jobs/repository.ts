@@ -1,4 +1,6 @@
+import { matchesFilter, selectedValues } from "@/lib/jobs/filters";
 import { getCloudflareContext } from "@opennextjs/cloudflare";
+import { diversifyRecentJobs } from "@/lib/jobs/diversify";
 import type { CompanyRecord, JobQuery, JobQueryResult, JobSnapshot, NormalizedJob } from "@/lib/jobs/types";
 
 function emptySnapshot(): JobSnapshot {
@@ -26,6 +28,8 @@ interface D1JobRow {
   title: string;
   department: string;
   role_category: NormalizedJob["roleCategory"];
+  family?: NormalizedJob["family"];
+  specialization?: string;
   location_raw: string;
   location_type: NormalizedJob["locationType"];
   country: string;
@@ -41,6 +45,7 @@ interface D1JobRow {
   last_seen_at: string;
   closed_at: string;
   status: NormalizedJob["status"];
+  enrichment_json?: string;
 }
 
 interface D1CompanyRow {
@@ -55,6 +60,7 @@ interface D1CompanyRow {
   scan_message: string;
   last_scanned_at: string;
   open_role_count: number;
+  profile_json?: string;
 }
 
 function toJob(row: D1JobRow): NormalizedJob {
@@ -68,6 +74,8 @@ function toJob(row: D1JobRow): NormalizedJob {
     title: row.title,
     department: row.department,
     roleCategory: row.role_category,
+    family: row.family,
+    specialization: row.specialization,
     locationRaw: row.location_raw,
     locationType: row.location_type,
     country: row.country,
@@ -83,6 +91,10 @@ function toJob(row: D1JobRow): NormalizedJob {
     lastSeenAt: row.last_seen_at,
     closedAt: row.closed_at,
     status: row.status,
+    enrichment:
+      row.enrichment_json && row.enrichment_json !== "{}"
+        ? JSON.parse(row.enrichment_json)
+        : undefined,
   };
 }
 
@@ -99,6 +111,7 @@ function toCompany(row: D1CompanyRow): CompanyRecord {
     scanMessage: row.scan_message,
     lastScannedAt: row.last_scanned_at,
     openRoleCount: row.open_role_count,
+    profile: row.profile_json ? JSON.parse(row.profile_json) : {},
   };
 }
 
@@ -115,7 +128,7 @@ async function getD1(): Promise<D1Database | null> {
 }
 
 function jobSortDate(job: NormalizedJob): string {
-  return job.publishedAt || job.firstSeenAt;
+  return job.firstSeenAt;
 }
 
 function filterLocalJobs(snapshot: JobSnapshot, query: JobQuery): NormalizedJob[] {
@@ -125,18 +138,22 @@ function filterLocalJobs(snapshot: JobSnapshot, query: JobQuery): NormalizedJob[
 
   return snapshot.jobs
     .filter((job) => job.status === "open")
-    .filter((job) => !query.category || job.roleCategory === query.category)
-    .filter((job) => !query.locationType || job.locationType === query.locationType)
-    .filter((job) => !query.country || job.country === query.country)
-    .filter((job) => !query.employmentType || job.employmentType === query.employmentType)
+    .filter((job) => matchesFilter(job.roleCategory, query.category))
+    .filter((job) => !query.family || job.family === query.family)
+    .filter((job) => !query.specialization || job.specialization === query.specialization)
+    .filter((job) => matchesFilter(job.locationType, query.locationType))
+    .filter((job) => matchesFilter(job.country, query.country))
+    .filter((job) => matchesFilter(job.employmentType, query.employmentType))
     .filter((job) => !query.company || job.companySlug === query.company)
+    .filter((job) => !query.excludeCompany || job.companySlug !== query.excludeCompany)
+    .filter((job) => !query.excludeId || job.id !== query.excludeId)
     .filter((job) => !cutoff || new Date(job.firstSeenAt).getTime() >= cutoff)
     .filter((job) => {
       if (terms.length === 0) return true;
-      const haystack = [job.title, job.companyName, job.department, job.roleCategory, job.descriptionSnippet].join(" ").toLowerCase();
+      const haystack = [job.title, job.companyName, job.department, job.roleCategory, job.descriptionSnippet, job.description].join(" ").toLowerCase();
       return terms.every((term) => haystack.includes(term));
     })
-    .sort((a, b) => jobSortDate(b).localeCompare(jobSortDate(a)));
+    .sort((a, b) => jobSortDate(b).localeCompare(jobSortDate(a)) || a.id.localeCompare(b.id));
 }
 
 function ftsQuery(value: string): string {
@@ -148,50 +165,70 @@ function ftsQuery(value: string): string {
     .join(" AND ");
 }
 
+function jobConditions(query: JobQuery): { conditions: string[]; params: Array<string | number> } {
+  const conditions = ["j.status = 'open'"];
+  const params: Array<string | number> = [];
+  if (query.q?.trim()) {
+    conditions.push("j.rowid IN (SELECT rowid FROM jobs_fts WHERE jobs_fts MATCH ?)");
+    params.push(ftsQuery(query.q));
+  }
+  if (query.family) { conditions.push("j.family = ?"); params.push(query.family); }
+  if (query.specialization) { conditions.push("j.specialization = ?"); params.push(query.specialization); }
+  const categoryValues = selectedValues(query.category);
+  if (categoryValues.length) {
+    conditions.push(`j.role_category IN (${categoryValues.map(() => "?").join(", ")})`);
+    params.push(...categoryValues);
+  }
+  const locationTypeValues = selectedValues(query.locationType);
+  if (locationTypeValues.length) {
+    conditions.push(`j.location_type IN (${locationTypeValues.map(() => "?").join(", ")})`);
+    params.push(...locationTypeValues);
+  }
+  const countryValues = selectedValues(query.country);
+  if (countryValues.length) {
+    conditions.push(`j.country IN (${countryValues.map(() => "?").join(", ")})`);
+    params.push(...countryValues);
+  }
+  const employmentTypeValues = selectedValues(query.employmentType);
+  if (employmentTypeValues.length) {
+    conditions.push(`j.employment_type IN (${employmentTypeValues.map(() => "?").join(", ")})`);
+    params.push(...employmentTypeValues);
+  }
+  if (query.company) {
+    conditions.push("j.company_slug = ?");
+    params.push(query.company);
+  }
+  if (query.excludeCompany) { conditions.push("j.company_slug != ?"); params.push(query.excludeCompany); }
+  if (query.excludeId) { conditions.push("j.id != ?"); params.push(query.excludeId); }
+  const days = Number(query.date || 0);
+  if (days > 0) {
+    conditions.push("julianday(j.first_seen_at) >= julianday('now', ?)");
+    params.push(`-${days} days`);
+  }
+
+  return { conditions, params };
+}
+
 export async function queryJobs(query: JobQuery = {}): Promise<JobQueryResult> {
-  const page = Math.max(1, query.page || 1);
-  const limit = Math.min(50, Math.max(1, query.limit || 30));
+  const page = Number.isFinite(query.page) ? Math.max(1, Math.floor(query.page!)) : 1;
+  const limit = Number.isFinite(query.limit) ? Math.min(50, Math.max(1, Math.floor(query.limit!))) : 30;
+  const seed = new Date().toISOString().slice(0, 10);
+  const numericSeed = Number(seed.replaceAll("-", ""));
   const db = await getD1();
 
   if (db) {
     try {
-      const conditions = ["j.status = 'open'"];
-      const params: Array<string | number> = [];
-      if (query.q?.trim()) {
-        conditions.push("j.rowid IN (SELECT rowid FROM jobs_fts WHERE jobs_fts MATCH ?)");
-        params.push(ftsQuery(query.q));
-      }
-      if (query.category) {
-        conditions.push("j.role_category = ?");
-        params.push(query.category);
-      }
-      if (query.locationType) {
-        conditions.push("j.location_type = ?");
-        params.push(query.locationType);
-      }
-      if (query.country) {
-        conditions.push("j.country = ?");
-        params.push(query.country);
-      }
-      if (query.employmentType) {
-        conditions.push("j.employment_type = ?");
-        params.push(query.employmentType);
-      }
-      if (query.company) {
-        conditions.push("j.company_slug = ?");
-        params.push(query.company);
-      }
-      const days = Number(query.date || 0);
-      if (days > 0) {
-        conditions.push("j.first_seen_at >= datetime('now', ?)");
-        params.push(`-${days} days`);
-      }
-
+      const { conditions, params } = jobConditions(query);
       const where = conditions.join(" AND ");
       const countRow = await db.prepare(`SELECT COUNT(*) AS total FROM jobs j WHERE ${where}`).bind(...params).first<{ total: number }>();
       const result = await db
-        .prepare(`SELECT j.* FROM jobs j WHERE ${where} ORDER BY COALESCE(NULLIF(j.published_at, ''), j.first_seen_at) DESC LIMIT ? OFFSET ?`)
-        .bind(...params, limit, (page - 1) * limit)
+        .prepare(`WITH ranked AS (
+          SELECT j.*, ROW_NUMBER() OVER (PARTITION BY j.company_slug ORDER BY j.first_seen_at DESC, j.id ASC) AS company_rank
+          FROM jobs j WHERE ${where}
+        ) SELECT * FROM ranked ORDER BY company_rank,
+          substr(company_slug || company_slug, (? % length(company_slug)) + 1, length(company_slug)),
+          company_slug LIMIT ? OFFSET ?`)
+        .bind(...params, numericSeed, limit, (page - 1) * limit)
         .all<D1JobRow>();
       const total = Number(countRow?.total || 0);
       return { jobs: result.results.map(toJob), total, page, pageCount: Math.max(1, Math.ceil(total / limit)) };
@@ -200,7 +237,8 @@ export async function queryJobs(query: JobQuery = {}): Promise<JobQueryResult> {
     }
   }
 
-  const filtered = filterLocalJobs(await getLocalSnapshot(), query);
+  const matching = filterLocalJobs(await getLocalSnapshot(), query);
+  const filtered = diversifyRecentJobs(matching, matching.length, seed);
   return {
     jobs: filtered.slice((page - 1) * limit, page * limit),
     total: filtered.length,
@@ -239,22 +277,254 @@ export async function getCompanies(): Promise<CompanyRecord[]> {
   return [...(await getLocalSnapshot()).companies].sort((a, b) => b.openRoleCount - a.openRoleCount || a.name.localeCompare(b.name));
 }
 
+export async function getJobByCompanyAndExternalId(company: string, externalId: string): Promise<NormalizedJob | null> {
+  const db = await getD1();
+  if (db) {
+    const row = await db.prepare("SELECT * FROM jobs WHERE company_slug = ? AND external_id = ? LIMIT 1")
+      .bind(company, externalId).first<D1JobRow>();
+    return row ? toJob(row) : null;
+  }
+  return (await getLocalSnapshot()).jobs.find((job) => job.companySlug === company && job.externalId === externalId) || null;
+}
+
 export async function getCompanyBySlug(slug: string): Promise<CompanyRecord | null> {
   const companies = await getCompanies();
   return companies.find((company) => company.slug === slug) || null;
 }
 
+export async function getCompanyLocations(slug: string): Promise<string[]> {
+  const db = await getD1();
+  if (db) {
+    const result = await db.prepare("SELECT DISTINCT country FROM jobs WHERE company_slug = ? AND status = 'open' AND country != 'Unspecified' AND country != '' ORDER BY country").bind(slug).all<{ country: string }>();
+    return result.results.map(row => row.country);
+  }
+  const snapshot = await getLocalSnapshot();
+  return [...new Set(snapshot.jobs.filter(job => job.companySlug === slug && job.status === "open" && job.country && job.country !== "Unspecified").map(job => job.country))].sort();
+}
+
 export async function getRelatedJobs(job: NormalizedJob): Promise<{ companyJobs: NormalizedJob[]; relatedJobs: NormalizedJob[] }> {
-  const [companyResult, relatedResult] = await Promise.all([
-    queryJobs({ company: job.companySlug, limit: 8 }),
-    queryJobs({ category: job.roleCategory, limit: 10 }),
+  const [companyResult, specificResult, familyResult] = await Promise.all([
+    queryJobs({ company: job.companySlug, excludeId: job.id, limit: 10 }),
+    queryJobs({ ...(job.specialization ? { specialization: job.specialization } : { category: job.roleCategory }), excludeCompany: job.companySlug, limit: 50 }),
+    job.family ? queryJobs({ family: job.family, excludeCompany: job.companySlug, limit: 50 }) : Promise.resolve({ jobs: [] }),
   ]);
-  return {
-    companyJobs: companyResult.jobs.filter((candidate) => candidate.id !== job.id).slice(0, 6),
-    relatedJobs: relatedResult.jobs.filter((candidate) => candidate.id !== job.id && candidate.companySlug !== job.companySlug).slice(0, 6),
-  };
+  const counts = new Map<string, number>();
+  const seen = new Set<string>();
+  const relatedJobs = [...specificResult.jobs, ...familyResult.jobs].filter(candidate => {
+    const count = counts.get(candidate.companySlug) || 0;
+    if (seen.has(candidate.id) || count >= 2) return false;
+    seen.add(candidate.id);
+    counts.set(candidate.companySlug, count + 1);
+    return true;
+  }).slice(0, 6);
+  return { companyJobs: companyResult.jobs, relatedJobs };
 }
 
 export async function getSnapshotGeneratedAt(): Promise<string> {
+  const db = await getD1();
+  if (db) {
+    const row = await db.prepare("SELECT MAX(last_scanned_at) AS generated_at FROM companies").first<{ generated_at: string }>();
+    return row?.generated_at || "";
+  }
   return (await getLocalSnapshot()).generatedAt;
+}
+
+export interface FacetCount {
+  value: string;
+  count: number;
+}
+
+export interface NavFacets {
+  countries: FacetCount[];
+  categories: FacetCount[];
+}
+
+interface FacetJobRow {
+  companySlug: string;
+  country: string;
+  roleCategory: string;
+  locationType: string;
+  employmentType: string;
+}
+
+async function getOpenJobFacetRows(): Promise<FacetJobRow[]> {
+  const db = await getD1();
+  if (db) {
+    try {
+      const res = await db
+        .prepare(
+          "SELECT company_slug, country, role_category, location_type, employment_type FROM jobs WHERE status = 'open'",
+        )
+        .all<{
+          company_slug: string;
+          country: string;
+          role_category: string;
+          location_type: string;
+          employment_type: string;
+        }>();
+      return res.results.map((r) => ({
+        companySlug: r.company_slug,
+        country: r.country,
+        roleCategory: r.role_category,
+        locationType: r.location_type,
+        employmentType: r.employment_type,
+      }));
+    } catch (error) {
+      console.warn("D1 facet query failed; using the local snapshot.", error);
+    }
+  }
+  return (await getLocalSnapshot()).jobs
+    .filter((job) => job.status === "open")
+    .map((job) => ({
+      companySlug: job.companySlug,
+      country: job.country,
+      roleCategory: job.roleCategory,
+      locationType: job.locationType,
+      employmentType: job.employmentType,
+    }));
+}
+
+function tally(
+  rows: FacetJobRow[],
+  key: keyof FacetJobRow,
+  skip: string[] = [],
+): FacetCount[] {
+  const skipSet = new Set(skip);
+  const counts = new Map<string, number>();
+  for (const row of rows) {
+    const value = row[key];
+    if (!value || skipSet.has(value)) continue;
+    counts.set(value, (counts.get(value) || 0) + 1);
+  }
+  return [...counts]
+    .map(([value, count]) => ({ value, count }))
+    .sort((a, b) => b.count - a.count || a.value.localeCompare(b.value));
+}
+
+/** Data for the navbar Markets/Browse dropdowns. */
+export interface JobFacets extends NavFacets {
+  workplaces: FacetCount[];
+  employmentTypes: FacetCount[];
+  dates: FacetCount[];
+}
+
+/** Counts exclude their own group, so users can add alternatives within a group. */
+export async function getJobFacets(query: JobQuery = {}): Promise<JobFacets> {
+  const db = await getD1();
+  const snapshot = db ? null : await getLocalSnapshot();
+  async function group(key: "category" | "country" | "locationType" | "employmentType", column: string, field: keyof NormalizedJob): Promise<FacetCount[]> {
+    const remaining = { ...query, [key]: undefined };
+    let rows: FacetCount[];
+    if (db) {
+      const { conditions, params } = jobConditions(remaining);
+      const result = await db.prepare(`SELECT j.${column} AS value, COUNT(*) AS count FROM jobs j WHERE ${conditions.join(" AND ")} AND j.${column} != 'Unknown' AND j.${column} != '' GROUP BY j.${column} ORDER BY count DESC, value`).bind(...params).all<FacetCount>();
+      rows = result.results;
+    } else {
+      const counts = new Map<string, number>();
+      for (const job of filterLocalJobs(snapshot!, remaining)) {
+        const value = job[field];
+        if (typeof value === "string" && value && value !== "Unknown") counts.set(value, (counts.get(value) || 0) + 1);
+      }
+      rows = [...counts].map(([value, count]) => ({ value, count })).sort((a, b) => b.count - a.count || a.value.localeCompare(b.value));
+    }
+    for (const value of selectedValues(query[key])) if (!rows.some(row => row.value === value)) rows.push({ value, count: 0 });
+    return rows;
+  }
+  const [countries, categories, workplaces, employmentTypes, dates] = await Promise.all([
+    group("country", "country", "country"), group("category", "role_category", "roleCategory"),
+    group("locationType", "location_type", "locationType"), group("employmentType", "employment_type", "employmentType"),
+    Promise.all(["1", "3", "7", "14", "30"].map(async value => {
+      const remaining = { ...query, date: value };
+      if (!db) return { value, count: filterLocalJobs(snapshot!, remaining).length };
+      const { conditions, params } = jobConditions(remaining);
+      const row = await db.prepare(`SELECT COUNT(*) AS total FROM jobs j WHERE ${conditions.join(" AND ")}`).bind(...params).first<{ total: number }>();
+      return { value, count: Number(row?.total || 0) };
+    })),
+  ]);
+  return { countries, categories, workplaces, employmentTypes, dates };
+}
+
+export async function getNavFacets(): Promise<NavFacets> {
+  const rows = await getOpenJobFacetRows();
+  return { countries: tally(rows, "country", ["Unspecified"]).slice(0, 6), categories: tally(rows, "roleCategory").slice(0, 8) };
+}
+
+export interface DirectoryCompany extends CompanyRecord {
+  countries: string[];
+  categories: string[];
+  locationTypes: string[];
+  hasRemote: boolean;
+  hasInternship: boolean;
+}
+
+export interface DirectoryFacets {
+  countries: FacetCount[];
+  categories: FacetCount[];
+  remoteCompanies: number;
+  internshipCompanies: number;
+  total: number;
+}
+
+/** Companies (with derived facets) + sidebar facet counts for /companies. */
+export async function getCompanyDirectory(): Promise<{
+  companies: DirectoryCompany[];
+  facets: DirectoryFacets;
+}> {
+  const [companies, rows] = await Promise.all([
+    getCompanies(),
+    getOpenJobFacetRows(),
+  ]);
+  const bySlug = new Map<
+    string,
+    { countries: Set<string>; categories: Set<string>; locationTypes: Set<string>; remote: boolean; intern: boolean }
+  >();
+  for (const row of rows) {
+    let entry = bySlug.get(row.companySlug);
+    if (!entry) {
+      entry = { countries: new Set(), categories: new Set(), locationTypes: new Set(), remote: false, intern: false };
+      bySlug.set(row.companySlug, entry);
+    }
+    if (row.country && row.country !== "Unspecified") entry.countries.add(row.country);
+    if (row.roleCategory) entry.categories.add(row.roleCategory);
+    if (row.locationType !== "Unknown") entry.locationTypes.add(row.locationType);
+    if (row.locationType === "Remote") entry.remote = true;
+    if (row.employmentType === "Internship") entry.intern = true;
+  }
+  const directory: DirectoryCompany[] = companies
+    .filter((company) => company.openRoleCount > 0)
+    .map((company) => {
+      const entry = bySlug.get(company.slug);
+      return {
+        ...company,
+        countries: [...(entry?.countries ?? [])],
+        categories: [...(entry?.categories ?? [])],
+        locationTypes: [...(entry?.locationTypes ?? [])],
+        hasRemote: entry?.remote ?? false,
+        hasInternship: entry?.intern ?? false,
+      };
+    });
+
+  const countryCounts = new Map<string, number>();
+  const categoryCounts = new Map<string, number>();
+  for (const company of directory) {
+    for (const value of company.countries)
+      countryCounts.set(value, (countryCounts.get(value) || 0) + 1);
+    for (const value of company.categories)
+      categoryCounts.set(value, (categoryCounts.get(value) || 0) + 1);
+  }
+  const toSorted = (map: Map<string, number>): FacetCount[] =>
+    [...map]
+      .map(([value, count]) => ({ value, count }))
+      .sort((a, b) => b.count - a.count || a.value.localeCompare(b.value));
+
+  return {
+    companies: directory,
+    facets: {
+      countries: toSorted(countryCounts),
+      categories: toSorted(categoryCounts),
+      remoteCompanies: directory.filter((company) => company.hasRemote).length,
+      internshipCompanies: directory.filter((company) => company.hasInternship).length,
+      total: directory.length,
+    },
+  };
 }

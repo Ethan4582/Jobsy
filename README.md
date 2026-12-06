@@ -1,67 +1,36 @@
 # Jobsy
 
-Jobsy is a self-hosted job scanner for software roles. It reads official company career pages, normalizes jobs from common applicant-tracking systems, and presents a focused feed with direct links back to the original application page.
+**Fresh jobs, straight from the source.**
 
-## V1 status
+Jobsy brings openings from company career pages into one clean place. Find a role, read the full description, and continue to the original posting when you’re ready to apply. Free to browse, with no account required.
 
-V1 is a working local-first product. It includes:
+## Find your next role
 
-- adapters for Ashby, Greenhouse, Lever, Keka, and compatible external career pages;
-- a Bun scanner that tracks first-seen, last-seen, and closed jobs;
-- a Next.js dashboard with search, filters, company pages, and job details;
-- a Cloudflare Workers and D1 deployment path; and
-- Vitest coverage for normalization, provider detection, and scan merging.
+- Search by title, company, or skill, then narrow results by workplace, country, role, and job type.
+- Read company profiles and source-backed job details, including compensation when published.
+- Bookmark jobs on your device and return to them later.
+- Report outdated listings or suggest a feature through Resources.
 
-V1 intentionally focuses on software and software-adjacent roles. Workday, client-only custom portals, saved searches, alerts, other job families, and product analytics are future work.
+Job information can change. The company’s original posting is the source of truth. Bookmarks stay in the current browser and do not sync between devices.
 
-## Privacy boundary
+## Run your own board
 
-The source-company list, career URLs, scan output, and private planning notes do not belong in this repository. They remain in the local `data/` directory, which Git ignores. The scanner and local dashboard can read those files, but no public clone includes them.
-
-Read [data/README.md](./data/README.md) before adding local scanner data. Read [CLAUDE.md](./CLAUDE.md) before asking an agent to change Jobsy.
-
-## Run locally
-
-Install Bun 1.4 or newer, then install dependencies.
+Jobsy is open source and built with Next.js, React, and TypeScript. It supports Ashby, Greenhouse, Lever, Keka, and Gem career boards.
 
 ```bash
 bun install
-```
-
-Add your private `data/companies.json` file. Then scan the sources and start the dashboard.
-
-```bash
-bun run scan
+cp .env.example .env.local
 bun run dev
 ```
 
-Open `http://localhost:3000`. The dashboard reads the local `data/jobs.local.json` snapshot during development.
+Open [localhost:3000](http://localhost:3000). A fresh clone starts with an empty board. Supply your own sources to populate it; this repository includes no company database or scraped jobs.
 
-Use [TEST.md](./TEST.md) for the acceptance check.
+See the [deployment guide](docs/deployment.md) for source setup, environment variables, Cloudflare hosting, and private admin access.
 
-## Commands
+## Contribute
 
-| Command | Result |
-| --- | --- |
-| `bun run scan:one` | Scan the first local company record |
-| `bun run scan` | Scan the private company list |
-| `bun run dev` | Start the local dashboard |
-| `bun run test` | Run the Vitest suite |
-| `bun run lint` | Run ESLint |
-| `bun run typecheck` | Check TypeScript |
-| `bun run build` | Build the Next.js app |
-| `bun run db:migrate:local` | Apply the D1 schema to local Wrangler state |
-| `bun run scan:d1` | Scan locally and sync the snapshot to remote D1 |
-| `bun run deploy` | Build and deploy the Cloudflare Worker |
+Bug reports, accessibility improvements, and focused pull requests are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md) before making a change. Never include private source lists, personal contact data, credentials, or scan snapshots in a contribution.
 
-## Production shape
+## License
 
-The local scanner stays separate from the public app. It can update Cloudflare D1 with `bun run scan:d1`. The Next.js application uses OpenNext to run on Cloudflare Workers, where it reads D1 through the `DB` binding.
-
-Copy `.env.example` to `.env.local` when you need Cloudflare access, creator links, or Web Analytics. Keep all values local or in Cloudflare settings. The repository contains variable names only.
-
-For deployment, use [docs/CLOUDFLARE.md](./docs/CLOUDFLARE.md).
-
-## V2 direction
-
-V2 can add a Workday adapter, custom client-rendered portal adapters, scheduled scans, more job families, saved searches, notifications, and intentional product analytics. V1 exists to prove the scan quality and daily workflow before adding those systems.
+Jobsy’s source code is available under the [MIT License](LICENSE). Company logos, job descriptions, and other third-party content remain the property of their respective owners.

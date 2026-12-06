@@ -1,11 +1,12 @@
 import type { Metadata } from "next";
+import { FilterDisclosure } from "@/components/filter-disclosure";
 import { JobList } from "@/components/job-list";
 import { JobsFilter } from "@/components/jobs-filter";
 import { PageShell } from "@/components/page-shell";
 import { PaginationNav } from "@/components/pagination-nav";
-import { getCompanies, queryJobs } from "@/lib/jobs/repository";
+import { getCompanies, getJobFacets, queryJobs } from "@/lib/jobs/repository";
 
-export const metadata: Metadata = { title: "Jobs" };
+export const metadata: Metadata = { title: "Jobs", alternates: { canonical: "/jobs" } };
 export const dynamic = "force-dynamic";
 
 interface JobsPageProps {
@@ -20,34 +21,59 @@ export default async function JobsPage({ searchParams }: JobsPageProps) {
   const raw = await searchParams;
   const values = {
     q: single(raw.q),
-    category: single(raw.category),
-    locationType: single(raw.locationType),
-    country: single(raw.country),
-    employmentType: single(raw.employmentType),
+    category: raw.category,
+    locationType: raw.locationType,
+    country: raw.country,
+    employmentType: raw.employmentType,
     date: single(raw.date),
     company: single(raw.company),
   };
   const page = Number(single(raw.page) || 1);
-  const [result, companies] = await Promise.all([queryJobs({ ...values, page, limit: 30 }), getCompanies()]);
+  const [result, companies, facets] = await Promise.all([
+    queryJobs({ ...values, page, limit: 30 }),
+    getCompanies(),
+    getJobFacets(values),
+  ]);
 
   return (
     <PageShell>
-      <main className="mx-auto w-full max-w-5xl px-4 pt-12 sm:px-6 sm:pt-16">
-        <header className="max-w-2xl">
-          <h1 className="font-display text-3xl font-bold tracking-tight">Software roles</h1>
-          <p className="mt-2 text-muted-foreground">Search normalized titles, companies, role families, and job summaries.</p>
+      <main id="main-content" className="page-width page-main">
+        <header className="page-heading">
+          <p className="eyebrow">The job board</p>
+          <h1>
+            Find your next role<span className="brand-dot">.</span>
+          </h1>
+          <p className="mt-2 text-muted-foreground">
+            Explore open roles from company career pages.
+          </p>
         </header>
-        <section aria-label="Job filters" className="mt-8">
-          <JobsFilter values={values} companyName={companies.find((company) => company.slug === values.company)?.name} />
-        </section>
-        <section aria-labelledby="job-results" className="mt-10">
-          <div className="mb-4 flex items-center justify-between gap-4">
-            <h2 id="job-results" className="font-display text-xl font-bold">{result.total.toLocaleString()} {result.total === 1 ? "role" : "roles"}</h2>
-            <p className="text-sm text-muted-foreground">Newest first</p>
+        <div className="directory-layout jobs-layout split-directory">
+          <FilterDisclosure>
+          <JobsFilter
+            values={values}
+            facets={facets}
+            companyName={
+              companies.find((company) => company.slug === values.company)?.name
+            }
+          />
+          </FilterDisclosure>
+        <section aria-labelledby="job-results" className="jobs-results directory-results">
+          <div className="results-bar">
+            <h2 id="job-results">
+              {result.total.toLocaleString()}{" "}
+              {result.total === 1 ? "role" : "roles"}
+            </h2>
           </div>
+          <div className="directory-rows" tabIndex={0} role="region" aria-label="Job results">
           <JobList jobs={result.jobs} companies={companies} />
-          <PaginationNav page={result.page} pageCount={result.pageCount} searchParams={values} />
+          <PaginationNav
+            page={result.page}
+            pageCount={result.pageCount}
+            searchParams={values}
+          />
+          </div>
         </section>
+        </div>
       </main>
     </PageShell>
   );

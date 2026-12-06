@@ -1,0 +1,63 @@
+import type { NormalizedJob } from "./types";
+
+export function companyPath(slug: string): string {
+  return `/jobs/${encodeURIComponent(slug)}`;
+}
+
+export function jobPath(job: Pick<NormalizedJob, "companySlug" | "externalId">): string {
+  return `${companyPath(job.companySlug)}/${encodeURIComponent(job.externalId)}`;
+}
+
+export function locationLabel(location: string, type: string): string {
+  const parts = location.split(/\s*[·;]\s*/).filter(Boolean);
+  const unique = parts.filter((part, index) => parts.findIndex((item) => item.toLowerCase() === part.toLowerCase()) === index);
+  if (type && type !== "Unknown" && !new RegExp(`\\b${type}\\b`, "i").test(location)) unique.push(type);
+  return unique.join(" · ");
+}
+
+const roleHeading = /^(?:about (?:the|this) (?:role|position)|the (?:role|opportunity)|role overview|job (?:description|summary)|what you[’']?ll do|what you will do|responsibilities|(?:key |your )?responsibilities|what you[’']?ll (?:need|bring)|what you bring|what we(?:[’']re| are) looking for|requirements|(?:minimum |preferred |basic )?qualifications|you (?:will|bring)|skills(?: and experience)?)/i;
+const otherHeading = /^(?:about (?:us|the company)|who we are|benefits|perks|compensation|equal opportunity|why (?:join|us)|our (?:mission|values)|privacy|salary)/i;
+
+/** An extract, not a generated summary: retain original claims and emphasis. */
+export function roleBrief(text: string): string {
+  const lines = text.split(/\n+/).map((line) => line.trim()).filter(Boolean);
+  const selected: string[] = [];
+  let active = false;
+  let count = 0;
+  for (const line of lines) {
+    const plain = line.replace(/^[#\s]+|\*\*/g, "").replace(/:$/, "");
+    const heading = plain.length < 100 && roleHeading.test(plain);
+    if (heading) {
+      active = true;
+      count = 0;
+      selected.push(`## ${plain}`);
+    } else if (line.startsWith("## ") || (plain.length < 100 && otherHeading.test(plain))) {
+      active = false;
+    } else if (active && count < 5) {
+      selected.push(line);
+      count++;
+    }
+  }
+  // Unstructured sources get a short verbatim excerpt, never invented facts.
+  const candidates = selected.length > 1 ? selected : lines.filter((line) => !line.startsWith("## ")).slice(0, 3);
+  const result: string[] = [];
+  let length = 0;
+  for (const line of candidates) {
+    if (length + line.length > 3600) break;
+    result.push(line);
+    length += line.length;
+  }
+  while (result.at(-1)?.startsWith("## ")) result.pop();
+  return result.join("\n");
+}
+
+/** Visitors review the official posting before choosing the employer's application form. */
+export function officialJobOverview(job: Pick<NormalizedJob, "jobUrl" | "applyUrl">): string {
+  const value = job.jobUrl || job.applyUrl;
+  try {
+    const url = new URL(value);
+    if (!['http:', 'https:'].includes(url.protocol)) return "";
+    url.pathname = url.pathname.replace(/\/application\/?$/, "");
+    return url.href;
+  } catch { return ""; }
+}

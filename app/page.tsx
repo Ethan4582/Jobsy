@@ -1,36 +1,84 @@
+import type { Metadata } from "next";
 import Link from "next/link";
-import { ArrowRightIcon } from "lucide-react";
+import { SearchIcon, ChevronDownIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { JobList } from "@/components/job-list";
 import { PageShell } from "@/components/page-shell";
-import { getCompanies, getRecentJobs } from "@/lib/jobs/repository";
+import { getCompanies, getRecentJobs, getSnapshotGeneratedAt } from "@/lib/jobs/repository";
 
+export const metadata: Metadata = { alternates: { canonical: "/" } };
 export const dynamic = "force-dynamic";
 
-export default async function HomePage() {
-  const [jobs, companies] = await Promise.all([getRecentJobs(30), getCompanies()]);
+const QUICK_TAGS = [
+  { label: "Backend", href: "/jobs?category=Backend" },
+  { label: "Frontend", href: "/jobs?category=Frontend" },
+  { label: "Full stack", href: "/jobs?category=Full+stack" },
+  { label: "AI / ML", href: "/jobs?category=AI+%2F+ML" },
+  { label: "Data", href: "/jobs?category=Data" },
+  { label: "Remote", href: "/jobs?locationType=Remote" },
+  { label: "India", href: "/jobs?country=India" },
+];
 
+export default async function HomePage() {
+  const [jobs, companies, generatedAt] = await Promise.all([
+    getRecentJobs(30),
+    getCompanies(),
+    getSnapshotGeneratedAt(),
+  ]);
+  const openRoles = companies.reduce((sum, company) => sum + company.openRoleCount, 0);
+  const updated = generatedAt ? new Intl.DateTimeFormat("en", { month: "short", day: "numeric" }).format(
+    new Date(generatedAt),
+  ) : "Not scanned yet";
   return (
     <PageShell>
-      <main className="mx-auto w-full max-w-5xl px-4 pt-14 sm:px-6 sm:pt-20">
-        <section className="max-w-2xl">
-          <h1 className="font-display text-4xl font-bold tracking-[-0.035em] sm:text-5xl">Fresh software roles, without the noise.</h1>
-          <p className="mt-4 max-w-xl text-muted-foreground">
-            Recent openings collected from official company career pages. Every application link returns you to the source.
+      <main id="main-content" className="page-width home-main">
+        <section className="home-hero">
+          <span className="hero-pill">
+            {openRoles.toLocaleString()} open roles · Updated {updated}
+          </span>
+          <h1>Fresh jobs, straight from the source.</h1>
+          <p className="hero-sub">
+            Find your next role on official company career pages. Free to browse, no account needed.
           </p>
+          <form className="hero-search" action="/jobs" method="get" role="search">
+            <SearchIcon aria-hidden="true" />
+            <input
+              type="search"
+              name="q"
+              aria-label="Search jobs"
+              placeholder="Job title, skill, or company…"
+            />
+            <span className="hero-location"><select name="country" aria-label="Location" defaultValue="">
+              <option value="">Anywhere</option>
+              <option value="India">India</option>
+              <option value="United States">United States</option>
+              <option value="United Kingdom">United Kingdom</option>
+              <option value="Canada">Canada</option>
+            </select><ChevronDownIcon aria-hidden="true" /></span>
+            <Button type="submit" size="lg">
+              Search
+            </Button>
+          </form>
+          <nav className="hero-tags" aria-label="Browse by category">
+            {QUICK_TAGS.map((tag) => (
+              <Link key={tag.label} href={tag.href}>
+                {tag.label}
+              </Link>
+            ))}
+          </nav>
         </section>
-
-        <section aria-labelledby="recent-jobs" className="mt-14">
-          <div className="mb-5 flex items-end justify-between gap-4">
+        <section aria-labelledby="recent-jobs" className="home-feed">
+          <div className="section-heading compact">
             <div>
-              <h2 id="recent-jobs" className="font-display text-2xl font-bold tracking-tight">Recent roles</h2>
-              <p className="mt-1 text-sm text-muted-foreground">Up to 30 newest openings in the current scan.</p>
+              <p className="eyebrow">The latest openings</p>
+              <h2 id="recent-jobs">Recently added</h2>
             </div>
+            <Button variant="link" render={<Link href="/jobs" />}>All jobs</Button>
           </div>
           <JobList jobs={jobs} companies={companies} />
-          <div className="mt-8">
+          <div className="feed-bottom">
             <Button variant="outline" size="lg" render={<Link href="/jobs" />}>
-              Search more jobs <ArrowRightIcon data-icon="inline-end" />
+              Search more jobs
             </Button>
           </div>
         </section>

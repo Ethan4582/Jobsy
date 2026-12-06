@@ -11,6 +11,7 @@ interface LeverJob {
   descriptionPlain?: string;
   additional?: string;
   additionalPlain?: string;
+  lists?: Array<{ text: string; content: string }>;
   categories?: {
     commitment?: string;
     department?: string;
@@ -52,7 +53,7 @@ export async function scanLever(company: CompanySource, canonicalUrl = company.c
     employmentType: job.categories?.commitment || "",
     workplaceType: job.categories?.workplaceType || "",
     salary: formatSalary(job.salaryRange),
-    descriptionHtml: [job.description, job.additional].filter(Boolean).join("\n"),
+    descriptionHtml: [job.description || job.descriptionPlain, ...(job.lists || []).map(list => `<h2>${list.text}</h2><ul>${list.content}</ul>`), job.additional || job.additionalPlain].filter(Boolean).join("\n"),
     descriptionText: [job.descriptionPlain, job.additionalPlain].filter(Boolean).join("\n"),
     jobUrl: job.hostedUrl,
     applyUrl: job.applyUrl || job.hostedUrl,

@@ -1,0 +1,81 @@
+# Deploy Jobsy on Cloudflare
+
+This guide covers the public job board, visitor feedback, and the private admin workspace. No private sources or production credentials are included in the repository.
+
+## Prepare local data
+
+Install Bun, then run `bun install`. Copy `.env.example` to `.env.local`.
+
+Create an ignored `data/companies.json` containing your own array of source records. Each record needs `name`, a unique `slug`, `careersUrl`, `websiteUrl`, and `linkedinUrl`. Empty website and LinkedIn strings are allowed. The optional `provider` is `ashby`, `greenhouse`, `lever`, `keka`, `gem`, or `external`.
+
+Run `bun run scan` to create the local job snapshot. Run `bun run dev` to browse it. Local scans need no paid AI key. Keep `data/`, local environment files, scan output, and private planning documents out of Git.
+
+## Create Cloudflare resources
+
+1. In **Workers & Pages → D1**, create a database named `jobsy-db`. Copy its database ID into `wrangler.jsonc` and `CLOUDFLARE_D1_DATABASE_ID`.
+2. In **R2 Object Storage**, create a bucket for company logos. Replace the bucket placeholder in `wrangler.jsonc`. Set its public base URL only if you enable public logo hosting.
+3. In **Turnstile**, create a managed widget for your production hostname. Set its site key and secret below. Production issue and feature-request forms require Turnstile.
+4. In **Web Analytics**, add the site if you want traffic measurement. Copy the beacon token. The admin analytics screen is a placeholder; use Cloudflare’s dashboard to view traffic.
+5. In **Zero Trust → Access → Applications**, create a self-hosted application protecting both `/admin` (and all nested paths) and `/admin-login` on your hostname. Allow only your own identity/email; do not add an Everyone or bypass policy. Require your identity provider’s MFA where available. Copy the team domain and Application Audience (AUD).
+6. In **Security → WAF**, add rate-limiting/challenge rules for `/admin*` and public feedback POST requests as supported by your Cloudflare plan. Access must run before visitors reach the private application. The Worker also applies an approximate, per-Cloudflare-location limit of 120 admin requests per minute per IP and password attempts to 5 per IP per 15 minutes, plus a shared 50-attempt limit.
+
+The application verifies Access JWT signatures and audience before showing production admin or its password screen. Missing configuration fails closed. Password authentication alone is not a DDoS defense: Cloudflare Access and edge protection are required for production admin.
+
+## Set configuration
+
+Public values prefixed with `NEXT_PUBLIC_` must be present at build time. Worker secrets must also exist at runtime. Use `.env.local` for local commands; use `bunx wrangler secret put NAME` for production secrets. Do not paste secret values into source files or commit `.env.local`.
+
+| Variable | Purpose |
+| --- | --- |
+| `NEXT_PUBLIC_SITE_URL` | Production HTTPS origin; used by canonical URLs, sitemap, and Turnstile hostname validation |
+| `ADMIN_PASSWORD` | Unique admin password, 16–256 characters |
+| `ADMIN_SESSION_SECRET` | Random signing secret, at least 32 characters |
+| `ADMIN_ACCESS_TEAM_DOMAIN` | Team domain such as `your-team.cloudflareaccess.com`, without a scheme or slash |
+| `ADMIN_ACCESS_AUD` | Access application audience |
+| `NEXT_PUBLIC_TURNSTILE_SITE_KEY` | Public managed-widget site key |
+| `TURNSTILE_SECRET_KEY` | Widget secret for server-side validation |
+| `CLOUDFLARE_ACCOUNT_ID` | Cloudflare account ID for deployment and scan commands |
+| `CLOUDFLARE_API_TOKEN` | Scoped token for deployment/D1 operations; keep on the operator machine or CI |
+| `CLOUDFLARE_D1_DATABASE_ID` | D1 database ID for scan commands |
+| `CLOUDFLARE_R2_BUCKET_NAME` | Logo bucket name for operator tooling |
+| `NEXT_PUBLIC_R2_PUBLIC_BASE_URL` | Optional public logo origin |
+| `NEXT_PUBLIC_CLOUDFLARE_WEB_ANALYTICS_TOKEN` | Optional analytics beacon token |
+| `NEXT_PUBLIC_CREATOR_GITHUB_URL` | Optional GitHub link override |
+| `NEXT_PUBLIC_CREATOR_LINKEDIN_URL` | Optional LinkedIn link |
+| `NEXT_PUBLIC_CREATOR_TWITTER_URL` | Optional Twitter link override |
+
+Cloudflare’s [rate-limiting binding](https://developers.cloudflare.com/workers/runtime-apis/bindings/rate-limit/) is approximate; D1 enforces the password-attempt counter across instances.
+
+The Worker uses `DB`, `LOGOS`, `ASSETS`, and `ADMIN_REQUEST_LIMITER` bindings defined in `wrangler.jsonc`. Its admin request limiter uses namespace `1001`; choose another namespace if it conflicts with an existing limiter in your account. Neither production secrets nor an AI API key belongs in public variables.
+
+Set the private runtime values with:
+
+```bash
+bunx wrangler secret put ADMIN_PASSWORD
+bunx wrangler secret put ADMIN_SESSION_SECRET
+bunx wrangler secret put ADMIN_ACCESS_TEAM_DOMAIN
+bunx wrangler secret put ADMIN_ACCESS_AUD
+bunx wrangler secret put TURNSTILE_SECRET_KEY
+```
+
+Generate the session secret using a password manager or `openssl rand -hex 32`. Rotating either the password or signing secret invalidates existing sessions. Sessions last eight hours and use HTTP-only, secure, SameSite=Strict cookies in production.
+
+## Apply migrations and publish
+
+1. Run `bun run db:migrate:remote` to apply all migrations, including issues, feature requests, and login counters.
+2. Run `bun run scan:d1` to populate your production database from your private sources.
+3. Run `bun run typecheck`, the affected tests, and `bun run build`.
+4. Add your custom hostname under Worker **Settings → Domains & Routes**, or declare the custom-domain route in Wrangler. The repository disables `workers.dev` and preview URLs so there is no alternate unprotected public hostname. Configure the custom domain before launch.
+5. Run `bun run deploy` to build and deploy the OpenNext Worker.
+6. Confirm Access blocks an unauthorized visitor on both admin paths. Sign in through Access and the password form, and check that sign-out removes access to admin pages.
+7. Submit one issue and one feature request. Confirm each appears in its separate admin queue. Confirm `/sitemap.xml` uses your production hostname and submit it in Google Search Console.
+
+Without production credentials these steps cannot verify live bindings, Access policies, Turnstile, or edge rules. Complete these checks before sharing the site publicly.
+
+## Current admin scope
+
+Overview, company review, scan warnings, visitor issues, feature requests, analytics setup, and deployment status have separate pages. Issue filters support Job expired, Broken URL, and Other. Queues show the latest 100 records.
+
+Company editing and logo uploads are read-only placeholders. Traffic dashboard import, report resolution states, and feature-request prioritization are not connected. Company suggestions on `/submit` are currently an acknowledgement flow, not a durable review queue.
+
+Failed login counters are stored in D1. Old expired counters can be cleaned periodically with `DELETE FROM admin_login_limits WHERE expires_at < <current Unix milliseconds>`. Do not delete active counters during an incident.

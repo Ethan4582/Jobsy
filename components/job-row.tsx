@@ -1,46 +1,80 @@
+import { compactSalary } from "@/lib/jobs/salary";
+import { BookmarkButton } from "@/components/bookmark-button";
+import { bookmarkData } from "@/lib/bookmarks";
 import Link from "next/link";
-import { ArrowUpRightIcon, MapPinIcon } from "lucide-react";
-import { Badge } from "@/components/ui/badge";
 import { CompanyMark } from "@/components/company-mark";
+import { Button } from "@/components/ui/button";
+import {
+  Card,
+  CardAction,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
 import { formatRelativeDate } from "@/lib/jobs/format";
-import type { NormalizedJob } from "@/lib/jobs/types";
+import { companyPath, jobPath, locationLabel } from "@/lib/jobs/presentation";
+import type { CompanyRecord, NormalizedJob } from "@/lib/jobs/types";
 
-interface JobRowProps {
+export function JobRow({
+  job,
+  company,
+  compactCompany = false,
+  showBookmark = true,
+}: {
   job: NormalizedJob;
-  websiteUrl?: string;
-}
+  company?: CompanyRecord;
+  compactCompany?: boolean;
+  showBookmark?: boolean;
+}) {
+  const location = locationLabel(job.locationRaw, job.locationType);
+  const meta = [
+    job.employmentType !== "Unknown" ? job.employmentType : "",
+    job.family || "",
+    job.specialization || (job.roleCategory !== "Software Engineering" ? job.roleCategory : ""),
+    compactSalary(job.salary || ""),
+    job.experience,
+    location,
+    job.locationType !== "Unknown" && !location.toLowerCase().includes(job.locationType.toLowerCase()) ? job.locationType : "",
+  ].filter(Boolean);
 
-export function JobRow({ job, websiteUrl }: JobRowProps) {
-  const date = job.publishedAt || job.firstSeenAt;
+  const sourceDate = job.publishedAt || job.firstSeenAt;
+  const sourceDateLabel = job.publishedAt ? "Posted" : "Added to Jobsy";
 
   return (
-    <article className="group border-b first:border-t">
-      <Link
-        href={`/jobs/${job.id}`}
-        className="grid min-w-0 grid-cols-[auto_minmax(0,1fr)] gap-3 py-5 focus-visible:outline-offset-4 sm:grid-cols-[auto_minmax(0,1fr)_auto] sm:items-center sm:gap-4"
-      >
-        <CompanyMark name={job.companyName} websiteUrl={websiteUrl} size="lg" />
-        <div className="min-w-0">
-          <div className="flex min-w-0 items-start gap-2">
-            <h3 className="min-w-0 break-words font-display text-base font-bold leading-snug tracking-tight group-hover:text-primary">
-              {job.title}
-            </h3>
-            <ArrowUpRightIcon aria-hidden="true" className="mt-1 shrink-0 text-muted-foreground group-hover:text-primary" />
-          </div>
-          <p className="mt-1 text-sm text-muted-foreground">
-            {job.companyName} · {job.locationRaw} · {job.employmentType}
-          </p>
-          <div className="mt-2 flex flex-wrap items-center gap-2">
-            <Badge variant="secondary">{job.roleCategory}</Badge>
-            {job.locationType !== "Unknown" ? (
-              <Badge variant="outline"><MapPinIcon data-icon="inline-start" />{job.locationType}</Badge>
+    <Card size="sm" className="job-card" data-compact-company={compactCompany}>
+      <CardHeader className="job-card-header">
+        <CompanyMark
+          name={job.companyName}
+          logoUrl={company?.profile?.logoUrl}
+          size="lg"
+        />
+        <CardDescription className="job-card-body">
+          {!compactCompany ? <div className="job-card-company-line">
+            <Link href={companyPath(job.companySlug)}>{job.companyName}</Link>
+            {company?.profile?.tagline ? (
+              <>
+                <span aria-hidden="true">•</span>
+                <span className="job-card-tagline">{company.profile.tagline}</span>
+              </>
             ) : null}
-          </div>
-        </div>
-        <time dateTime={date} className="col-start-2 whitespace-nowrap text-sm tabular-nums text-muted-foreground sm:col-start-auto sm:self-start">
-          {formatRelativeDate(date)}
-        </time>
-      </Link>
-    </article>
+
+          </div> : null}
+          <CardTitle className="job-card-title">
+            <Link href={jobPath(job)}>{job.title}</Link>
+          </CardTitle>
+          {meta.length ? (
+            <ul className="job-card-meta" aria-label="Job details">
+              {meta.map((label, index) => <li key={`${index}-${label}`}>{label}</li>)}
+            </ul>
+          ) : null}
+        </CardDescription>
+        <CardAction className="job-card-action"><div className="job-action-controls">{showBookmark ? <BookmarkButton entry={bookmarkData(job, company)} /> : null}
+          <div className="job-apply-date"><Button className="apply-button" size="lg" render={<Link href={jobPath(job)} />}>
+            Apply
+          </Button>
+          <time dateTime={sourceDate} title={`${sourceDateLabel}: ${new Date(sourceDate).toLocaleDateString("en", { month: "short", day: "numeric", year: "numeric" })}`}>{sourceDateLabel} {formatRelativeDate(sourceDate)}</time></div></div>
+        </CardAction>
+      </CardHeader>
+    </Card>
   );
 }

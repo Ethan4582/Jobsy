@@ -7,6 +7,7 @@ import type {
   ProviderJob,
   RoleCategory,
 } from "@/lib/jobs/types";
+import { descriptionMarkdown } from "@/lib/jobs/markdown";
 
 const INDIA_LOCATIONS = [
   "india",
@@ -70,6 +71,9 @@ export function decodeHtml(value: string): string {
 
 export function stripHtml(value: string): string {
   return decodeHtml(value)
+    .replace(/<(script|style)\b[^>]*>[\s\S]*?<\/\1>/gi, "")
+    .replace(/<h[1-6][^>]*>/gi, "\n## ")
+    .replace(/<\/?(?:strong|b)\b[^>]*>/gi, "**")
     .replace(/<\s*br\s*\/?\s*>/gi, "\n")
     .replace(/<\/(p|div|li|h[1-6]|ul|ol)>/gi, "\n")
     .replace(/<li[^>]*>/gi, "• ")
@@ -104,21 +108,31 @@ export function classifyRole(title: string): RoleCategory {
   return "Software Engineering";
 }
 
-export function normalizeEmploymentType(value = "", title = ""): EmploymentType {
-  const combined = `${value} ${title}`.toLowerCase().replace(/[_-]/g, " ");
-  if (/intern|co op|apprentice/.test(combined)) return "Internship";
-  if (/contract|temporary|freelance/.test(combined)) return "Contract";
-  if (/part time/.test(combined)) return "Part-time";
-  if (/full time|fulltime|permanent|regular|employee/.test(combined) || value === "") return "Full-time";
+export function normalizeEmploymentType(
+  value = "",
+  title = "",
+  description = "",
+): EmploymentType {
+  function classify(input: string): EmploymentType | undefined {
+    const text = input.toLowerCase().replace(/[_-]/g, " ");
+    if (/\b(?:intern(?:ship)?|co op|apprentice(?:ship)?)\b/.test(text)) return "Internship";
+    if (/\b(?:contract(?:or)?|temporary|freelance)\b/.test(text)) return "Contract";
+    if (/\bpart\s*time\b/.test(text)) return "Part-time";
+    if (/\b(?:full\s*time|fulltime|permanent|regular|employee)\b/.test(text)) return "Full-time";
+  }
+  // Explicit ATS metadata wins over incidental wording in a long description.
+  const result = classify(value) || classify(title) || classify(description);
+  if (result) return result;
   return "Unknown";
 }
 
 export function normalizeLocationType(value = "", location = ""): LocationType {
-  const combined = `${value} ${location}`.toLowerCase();
-  if (/remote/.test(combined)) return "Remote";
-  if (/hybrid/.test(combined)) return "Hybrid";
-  if (/on[ -]?site|office/.test(combined)) return "On-site";
-  return "Unknown";
+  const classify = (text: string): LocationType | undefined => {
+    if (/\bremote\b/i.test(text)) return "Remote";
+    if (/\bhybrid\b/i.test(text)) return "Hybrid";
+    if (/on[ -]?site|\boffice\b/i.test(text)) return "On-site";
+  };
+  return classify(value) || classify(location) || "Unknown";
 }
 
 export function normalizeCountry(location = "", explicitCountry = ""): string {
@@ -138,6 +152,30 @@ export function extractExperience(text: string): string {
   return match?.[1]?.replace(/\s+/g, " ").trim() ?? "";
 }
 
+export function extractSalary(text: string): string {
+  const compact = text.replace(/\s+/g, " ");
+  const candidates = compact.match(
+    /(?:(?:USD|CAD|EUR|GBP|INR|AUD|SGD)\s*)?(?:[$£€₹]\s*)?\d[\d,.]*(?:\s?[kK])?\s*(?:-|–|—|to)\s*(?:(?:USD|CAD|EUR|GBP|INR|AUD|SGD)\s*)?(?:[$£€₹]\s*)?\d[\d,.]*(?:\s?[kK])?(?:\s*(?:USD|CAD|EUR|GBP|INR|AUD|SGD))?(?:\s*(?:\/|per)\s*(?:hour|month|year|annum))?/gi,
+  );
+  if (!candidates) return "";
+  const explicit = candidates.find((candidate) =>
+    /[$£€₹]|\b(?:USD|CAD|EUR|GBP|INR|AUD|SGD)\b/i.test(candidate),
+  );
+  return explicit?.replace(/\s+/g, " ").trim() ?? "";
+}
+
+export function jobEnrichmentHash(
+  job: Pick<NormalizedJob, "title" | "description" | "locationRaw">,
+): string {
+  const value = `${job.title}\u0000${job.locationRaw}\u0000${job.description}`;
+  let hash = 2166136261;
+  for (let index = 0; index < value.length; index++) {
+    hash ^= value.charCodeAt(index);
+    hash = Math.imul(hash, 16777619);
+  }
+  return (hash >>> 0).toString(16).padStart(8, "0");
+}
+
 export function normalizeProviderJob(
   company: CompanySource,
   provider: Provider,
@@ -145,12 +183,13 @@ export function normalizeProviderJob(
   now: string,
   existing?: NormalizedJob,
 ): NormalizedJob {
-  const description = stripHtml(job.descriptionHtml || job.descriptionText || "").slice(0, 16_000);
+  const sourceDescription = stripHtml(job.descriptionHtml || job.descriptionText || "");
+  const description = descriptionMarkdown(job.descriptionHtml || job.descriptionText || "", job.jobUrl);
   const sourceKey = `${provider}:${company.slug}:${job.externalId}`;
   const id = slugify(`${company.slug}-${job.externalId}`);
   const locationRaw = job.location?.trim() || "Location not listed";
 
-  return {
+  const normalized: NormalizedJob = {
     id,
     sourceKey,
     externalId: String(job.externalId),
@@ -163,11 +202,15 @@ export function normalizeProviderJob(
     locationRaw,
     locationType: normalizeLocationType(job.workplaceType, locationRaw),
     country: normalizeCountry(locationRaw, job.country),
-    employmentType: normalizeEmploymentType(job.employmentType, job.title),
-    experience: job.experience?.trim() || extractExperience(description),
-    salary: job.salary?.trim() || "",
+    employmentType: normalizeEmploymentType(
+      job.employmentType,
+      job.title,
+      sourceDescription,
+    ),
+    experience: job.experience?.trim() || extractExperience(sourceDescription),
+    salary: job.salary?.trim() || extractSalary(sourceDescription),
     description,
-    descriptionSnippet: description.replace(/\n+/g, " ").slice(0, 260),
+    descriptionSnippet: description.replace(/[#*•]/g, "").replace(/\n+/g, " ").slice(0, 260),
     jobUrl: job.jobUrl,
     applyUrl: job.applyUrl || job.jobUrl,
     publishedAt: job.publishedAt || "",
@@ -176,4 +219,21 @@ export function normalizeProviderJob(
     closedAt: "",
     status: "open",
   };
+  if (
+    existing?.enrichment?.contentHash === jobEnrichmentHash(normalized)
+  ) {
+    if (normalized.employmentType === "Unknown")
+      normalized.employmentType = existing.employmentType;
+    if (!normalized.experience) normalized.experience = existing.experience;
+    if (!normalized.salary) normalized.salary = existing.salary;
+    if (
+      normalized.roleCategory === "Software Engineering" &&
+      existing.enrichment.fields.includes("roleCategory")
+    )
+      normalized.roleCategory = existing.roleCategory;
+    if (normalized.locationType === "Unknown")
+      normalized.locationType = existing.locationType;
+    normalized.enrichment = existing.enrichment;
+  }
+  return normalized;
 }

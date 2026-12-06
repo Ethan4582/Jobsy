@@ -46,6 +46,15 @@ function snapshot(jobs = [normalizeProviderJob(company, "ashby", providerJob(), 
 }
 
 describe("snapshot merge", () => {
+  it("keeps one record when a closed role reopens or the source repeats an ID", () => {
+    const closed = { ...snapshot().jobs[0], status: "closed" as const, closedAt: "2026-11-29T00:00:00.000Z" };
+    const merged = mergeSnapshot(snapshot([closed]), [company], [success([providerJob(), providerJob()])], [], "2026-11-30T00:00:00.000Z");
+    expect(merged.jobs).toHaveLength(1);
+    expect(merged.jobs[0]).toMatchObject({ status: "open", closedAt: "", firstSeenAt: closed.firstSeenAt });
+    const again = mergeSnapshot(merged, [company], [success([providerJob()])], [], "2026-12-01T00:00:00.000Z");
+    expect(again.jobs).toHaveLength(1);
+    expect(again.jobs[0].firstSeenAt).toBe(closed.firstSeenAt);
+  });
   it("preserves first-seen time when an open role is seen again", () => {
     const merged = mergeSnapshot(snapshot(), [company], [success([providerJob()])], [], "2026-11-30T00:00:00.000Z");
 
