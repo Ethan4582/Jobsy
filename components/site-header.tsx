@@ -3,7 +3,7 @@
 import Link from "next/link";
 import Image from "next/image";
 import { usePathname } from "next/navigation";
-import { MenuIcon, BookmarkIcon, PanelRightCloseIcon } from "lucide-react";
+import { MenuIcon, BookmarkIcon, PanelRightCloseIcon, ChevronDownIcon } from "lucide-react";
 import { GitHubMark, XMark } from "@/components/brand-icons";
 import { Button } from "@/components/ui/button";
 import {
@@ -131,26 +131,14 @@ export function SiteHeader({ navFacets }: { navFacets: NavFacets }) {
                       { href: "/jobs?locationType=Remote", label: "Remote" },
                       { href: "/companies", label: "Companies" },
                       { href: "/submit", label: "Suggest a company" },
-                      ...RESOURCE_LINKS,
                     ].map((item) => (
                       <SheetClose key={item.label} render={<Link href={item.href} />}>
                         {item.label}
                       </SheetClose>
                     ))}
-                    <p className="mobile-sheet-group">Markets</p>
-                    {markets.map((market) => (
-                      <SheetClose key={market.value} render={<Link href={`/jobs?country=${encodeURIComponent(market.value)}`} />}>
-                        {market.value}
-                        {market.count ? <span className="nav-menu-count">{market.count}</span> : null}
-                      </SheetClose>
-                    ))}
-                    <p className="mobile-sheet-group">Categories</p>
-                    {browse.map((category) => (
-                      <SheetClose key={category.value} render={<Link href={`/jobs?category=${encodeURIComponent(category.value)}`} />}>
-                        {category.value}
-                        {category.count ? <span className="nav-menu-count">{category.count}</span> : null}
-                      </SheetClose>
-                    ))}
+                    <details className="mobile-nav-group"><summary>Resources<ChevronDownIcon aria-hidden="true" /></summary><div>{RESOURCE_LINKS.map(item => <SheetClose key={item.href} render={<Link href={item.href} />}>{item.label}</SheetClose>)}</div></details>
+                    <details className="mobile-nav-group"><summary>Markets<ChevronDownIcon aria-hidden="true" /></summary><div>{markets.map(market => <SheetClose key={market.value} render={<Link href={`/jobs?country=${encodeURIComponent(market.value)}`} />}>{market.value}<span className="nav-menu-count">{market.count}</span></SheetClose>)}</div></details>
+                    <details className="mobile-nav-group"><summary>Categories<ChevronDownIcon aria-hidden="true" /></summary><div>{browse.map(category => <SheetClose key={category.value} render={<Link href={`/jobs?category=${encodeURIComponent(category.value)}`} />}>{category.value}<span className="nav-menu-count">{category.count}</span></SheetClose>)}</div></details>
                   </nav>
                 </SheetContent>
               </Sheet>

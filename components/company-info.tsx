@@ -1,3 +1,4 @@
+import { JobShare } from "@/components/job-share";
 import Link from "next/link";
 import { LinkIcon, SquareArrowOutUpRightIcon, UsersIcon } from "lucide-react";
 import { LinkedInMark } from "@/components/brand-icons";
@@ -9,11 +10,12 @@ import { getCompanyLocations } from "@/lib/jobs/repository";
 import { companyPath } from "@/lib/jobs/presentation";
 import type { CompanyRecord } from "@/lib/jobs/types";
 
-export function CompanyHeading({ company, headingLevel = "h1" }: { company: CompanyRecord; headingLevel?: "h1" | "h2" }) {
+export function CompanyHeading({ company, headingLevel = "h1", share }: { company: CompanyRecord; headingLevel?: "h1" | "h2"; share?: { url: string; text: string } }) {
   const Heading = headingLevel;
+  const shareData = share || { url: `${(process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000").replace(/\/$/, "")}${companyPath(company.slug)}`, text: [company.name, company.profile?.tagline, `${company.openRoleCount} open roles`].filter(Boolean).join(" · ") };
   return <header className="company-profile-heading">
     <CompanyMark name={company.name} logoUrl={company.profile?.logoUrl} size="lg" />
-    <div><Heading><Link href={companyPath(company.slug)}>{company.name}</Link></Heading>{company.profile?.tagline ? <p>{company.profile.tagline}</p> : null}</div>
+    <div><div className="company-heading-title"><Heading><Link href={companyPath(company.slug)}>{company.name}</Link></Heading><JobShare {...shareData} /></div>{company.profile?.tagline ? <p>{company.profile.tagline}</p> : null}</div>
   </header>;
 }
 

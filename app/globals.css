@@ -2313,3 +2313,27 @@ dd a {
   .mobile-nav > [data-slot="sheet-trigger"] { width: 44px; height: 44px; }
   .section-header { align-items: center; }
 }
+.mobile-nav-group { margin-top: 4px; }
+.mobile-nav-group > summary { min-height: 44px; padding: 10px 8px; display: flex; justify-content: space-between; align-items: center; font-size: 14px; font-weight: 600; cursor: pointer; list-style: none; }
+.mobile-nav-group > summary::-webkit-details-marker { display: none; }
+.mobile-nav-group > summary svg { width: 16px; height: 16px; }
+.mobile-nav-group[open] > summary svg { transform: rotate(180deg); }
+.mobile-nav-group > div { display: grid; padding: 0 8px 8px; }
+.mobile-nav-group > div > a { display: flex; align-items: center; justify-content: space-between; min-height: 44px; padding: 10px 12px; font-size: 13px; color: var(--color-muted); }
+@media (max-width: 767px) {
+  .job-detail .company-detail-aside > .company-info-card, .job-detail .company-detail-aside > .company-contact-card { display: none; }
+  .job-detail .company-detail-aside:not(:has(.similar-jobs-card)) { display: none; }
+}
+.company-heading-title { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 16px; }
+.social-share-links { display: inline-flex; align-items: center; gap: 2px; }
+.social-share-links a { display: inline-flex; justify-content: center; align-items: center; width: 36px; height: 40px; background: transparent; border: 0; }
+.social-share-links svg { width: 20px; height: 20px; }
+.social-share-links .share-linkedin { color: #0a66c2; }
+.social-share-links .share-whatsapp { color: #128c3e; }
+.social-share-links .share-twitter { color: var(--color-ink); }
+.social-share-links a:focus-visible { outline: 2px solid var(--color-link); outline-offset: 2px; border-radius: 3px; }
+@media (max-width: 767px) {
+  .company-heading-title { gap: 4px 10px; }
+  .social-share-links a { width: 40px; height: 44px; }
+}
+.admin-deploy-steps { list-style: decimal; padding-left: 20px; font-size: 13px; line-height: 1.8; color: var(--color-muted); }
