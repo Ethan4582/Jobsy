@@ -1,105 +1,36 @@
 # Jobsy
 
-A job board you can run with your own company list.
+**Fresh jobs, straight from the source.**
 
-Jobsy collects openings from company career portals, organizes software roles into a searchable feed, and sends applicants directly to the original posting. The scanner runs on your machine. The web app can run locally or on Cloudflare Workers with D1.
+Jobsy brings openings from company career pages into one clean place. Find a role, read the full description, and continue to the original posting when you’re ready to apply. Free to browse, with no account required.
 
-**Status: V1.** Local scanning and the core browsing experience are implemented. This is an early release; provider changes and unsupported career sites still need attention.
+## Find your next role
 
-## What V1 includes
+- Search by title, company, or skill, then narrow results by workplace, country, role, and job type.
+- Read company profiles and source-backed job details, including compensation when published.
+- Bookmark jobs on your device and return to them later.
+- Report outdated listings or suggest a feature through Resources.
 
-- Ashby, Greenhouse, Lever, Keka, and Gem adapters.
-- Discovery of supported ATS boards embedded in external career pages.
-- Software role categories, location and employment filters, keyword search, and pagination.
-- Company pages, job descriptions, and direct application links.
-- Stable job identities, first-seen timestamps, and closed-job tracking.
-- Optional Cloudflare Web Analytics.
+Job information can change. The company’s original posting is the source of truth. Bookmarks stay in the current browser and do not sync between devices.
 
-Workday and arbitrary JavaScript-rendered career portals are not supported in V1. External pages must expose a supported board or server-rendered JobPosting data.
+## Run your own board
 
-## Get started
-
-Use Bun 1.4 or newer.
+Jobsy is open source and built with Next.js, React, and TypeScript. It supports Ashby, Greenhouse, Lever, Keka, and Gem career boards.
 
 ```bash
 bun install
-```
-
-Create `data/companies.json` with your own source records. The file contains a JSON array. Each record has these fields:
-
-| Field | Meaning |
-| --- | --- |
-| `name` | Company display name |
-| `slug` | Unique, stable company identifier |
-| `careersUrl` | Official career board URL |
-| `websiteUrl` | Company website, or an empty string |
-| `linkedinUrl` | Company LinkedIn URL, or an empty string |
-| `provider` | Optional: `ashby`, `greenhouse`, `lever`, `keka`, `gem`, or `external` |
-
-Then run:
-
-```bash
-bun run scan
+cp .env.example .env.local
 bun run dev
 ```
 
-Open http://localhost:3000. No paid API or LLM key is required for local scans. A clone without source data builds successfully and displays an empty feed.
+Open [localhost:3000](http://localhost:3000). A fresh clone starts with an empty board. Supply your own sources to populate it; this repository includes no company database or scraped jobs.
 
-## How scanning works
+See the [deployment guide](docs/deployment.md) for source setup, environment variables, Cloudflare hosting, and private admin access.
 
-Every run refreshes the selected company boards. Existing jobs must be checked again to detect edits and closures. Matching provider IDs update existing records and preserve their first-seen date.
+## Contribute
 
-The scanner reports new, changed, unchanged, reopened, and closed roles. Repeated source URLs within a run are skipped, and repeated job IDs are merged. A failed company scan preserves its previous roles. A successful complete board response marks absent roles closed; closed records remain for 30 days.
-
-The current scanner does **not** skip network requests for previously known jobs or implement conditional HTTP caching. It avoids duplicate records, while refreshing board data.
-
-Each local scan writes `data/scan-delta.json` with new, changed, reopened, and closed records from that run. Unchanged records are omitted, which keeps the optional AI review batch small. To replace a local test snapshot with the selected company list, use `--reset`. Reset is intentionally unavailable for remote D1 scans.
-
-```bash
-bun run scan --company=YOUR_COMPANY_SLUG
-bun run scan --limit=10 --concurrency=2
-bun run scan --reset
-```
-
-## Application
-
-| Route | Contents |
-| --- | --- |
-| `/` | Up to 30 recent roles |
-| `/jobs` | Searchable and filterable feed |
-| `/jobs/[id]` | Job description and official application link |
-| `/companies` | Company directory |
-| `/companies/[slug]` | Company details and open roles |
-
-Built with Next.js 16, React, Tailwind CSS, shadcn/Base UI, and TypeScript. Local development reads `data/jobs.local.json`. Production uses Cloudflare D1 with indexed queries and FTS5 search.
-
-## Data ownership
-
-This repository distributes the application source code. It does not distribute a company database, career URL collection, or scraped jobs. Supply your own sources; `data/` inputs and generated snapshots are ignored by Git.
-
-The MIT license covers this project's code, not third-party job descriptions or company content. Public job pages remain publicly readable; there is no guarantee against scraping.
-
-## Deployment
-
-Follow [Deploy to Cloudflare](docs/CLOUDFLARE.md) to create D1, apply migrations, sync jobs, and deploy through OpenNext.
-
-`.env.example` lists optional settings with empty values. Never put credentials in `NEXT_PUBLIC_*` variables: those values are exposed to visitors. Local scans do not require those settings.
-
-## Development
-
-```bash
-bun run test
-bun run lint
-bun run typecheck
-bun run build
-```
-
-[TEST.md](TEST.md) contains a short manual acceptance checklist. Tests use synthetic records; keep real source data out of fixtures, issues, and pull requests.
-
-## V2 direction
-
-Planned areas include Workday, more custom career portals, scheduled scans, additional job families, saved searches and alerts, and optional product analytics. HTTP caching and more efficient updates will be evaluated as datasets grow.
+Bug reports, accessibility improvements, and focused pull requests are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md) before making a change. Never include private source lists, personal contact data, credentials, or scan snapshots in a contribution.
 
 ## License
 
-[MIT](LICENSE). You can use, modify, and distribute the source under the license terms.
+Jobsy’s source code is available under the [MIT License](LICENSE). Company logos, job descriptions, and other third-party content remain the property of their respective owners.

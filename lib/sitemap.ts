@@ -4,7 +4,7 @@ import type { JobSnapshot } from "@/lib/jobs/types";
 
 export const sitemapSize = 40000;
 export const siteUrl = () => (process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000").replace(/\/$/, "");
-const staticPaths = ["/", "/jobs", "/companies", "/about", "/submit", "/terms-of-service"];
+const staticPaths = ["/", "/jobs", "/companies", "/about", "/submit", "/terms-of-service", "/feature-request"];
 export interface SitemapEntry { path: string; updated?: string }
 
 export function snapshotSitemap(snapshot: JobSnapshot): SitemapEntry[] {

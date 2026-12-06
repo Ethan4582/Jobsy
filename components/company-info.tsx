@@ -1,6 +1,7 @@
 import Link from "next/link";
-import { LinkIcon, PanelsTopLeftIcon, UsersIcon } from "lucide-react";
+import { LinkIcon, SquareArrowOutUpRightIcon, UsersIcon } from "lucide-react";
 import { LinkedInMark } from "@/components/brand-icons";
+import { ContactLink } from "@/components/contact-photo";
 import { CompanyMark } from "@/components/company-mark";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
@@ -21,7 +22,7 @@ export async function CompanyInfo({ company, jobId }: { company: CompanyRecord; 
   const links = [
     { label: "Website", url: company.websiteUrl, Icon: LinkIcon },
     { label: "LinkedIn", url: company.linkedinUrl, Icon: LinkedInMark },
-    { label: "Careers", url: company.canonicalCareersUrl || company.careersUrl, Icon: PanelsTopLeftIcon },
+    { label: "Careers", url: company.canonicalCareersUrl || company.careersUrl, Icon: SquareArrowOutUpRightIcon },
   ].filter(link => link.url);
   return <>
     <Card className="company-info-card">
@@ -37,7 +38,7 @@ export async function CompanyInfo({ company, jobId }: { company: CompanyRecord; 
     </Card>
     <Card className="company-contact-card">
       <CardHeader><CardTitle><UsersIcon aria-hidden="true" />Contacts</CardTitle></CardHeader>
-      <CardContent>{company.profile?.contacts?.length ? <ul>{company.profile.contacts.map(contact => <li key={contact.url}><a href={contact.url} target="_blank" rel="noreferrer"><span className="contact-photo"><CompanyMark name={contact.name} logoUrl={contact.photoUrl} /></span><div><strong>{contact.name}</strong>{contact.role ? <span>{contact.role}</span> : null}</div><LinkedInMark className="contact-linkedin-icon" aria-hidden="true" /></a></li>)}</ul> : <p className="contact-empty">No contacts provided.</p>}</CardContent>
+      <CardContent>{company.profile?.contacts?.length ? <ul>{company.profile.contacts.map(contact => <li key={contact.url}><ContactLink key={contact.photoUrl || "no-photo"} src={contact.photoUrl} name={contact.name} url={contact.url} /></li>)}</ul> : <p className="contact-empty">No contacts provided.</p>}</CardContent>
     </Card>
   </>;
 }

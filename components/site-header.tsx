@@ -3,7 +3,7 @@
 import Link from "next/link";
 import Image from "next/image";
 import { usePathname } from "next/navigation";
-import { MenuIcon, BookmarkIcon } from "lucide-react";
+import { MenuIcon, BookmarkIcon, PanelRightCloseIcon } from "lucide-react";
 import { GitHubMark, XMark } from "@/components/brand-icons";
 import { Button } from "@/components/ui/button";
 import {
@@ -26,6 +26,8 @@ import type { NavFacets } from "@/lib/jobs/repository";
 
 const RESOURCE_LINKS = [
   { href: "/about", label: "About" },
+  { href: "/issue", label: "Raise an issue" },
+  { href: "/feature-request", label: "Request a feature" },
   { href: "/terms-of-service", label: "Terms of Service" },
 ];
 
@@ -117,9 +119,10 @@ export function SiteHeader({ navFacets }: { navFacets: NavFacets }) {
                 <SheetTrigger render={<Button variant="ghost" size="icon" aria-label="Open navigation" />}>
                   <MenuIcon />
                 </SheetTrigger>
-                <SheetContent side="right">
+                <SheetContent side="right" className="mobile-navigation-drawer" showCloseButton={false} data-lenis-prevent>
                   <SheetHeader>
                     <SheetTitle>Jobsy</SheetTitle>
+                    <SheetClose render={<Button variant="ghost" size="icon" aria-label="Close navigation" />}><PanelRightCloseIcon aria-hidden="true" /></SheetClose>
                   </SheetHeader>
                   <nav className="mobile-sheet-nav" aria-label="Mobile">
                     {[

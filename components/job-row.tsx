@@ -1,3 +1,4 @@
+import { compactSalary } from "@/lib/jobs/salary";
 import { BookmarkButton } from "@/components/bookmark-button";
 import { bookmarkData } from "@/lib/bookmarks";
 import Link from "next/link";
@@ -30,7 +31,7 @@ export function JobRow({
     job.employmentType !== "Unknown" ? job.employmentType : "",
     job.family || "",
     job.specialization || (job.roleCategory !== "Software Engineering" ? job.roleCategory : ""),
-    job.salary,
+    compactSalary(job.salary || ""),
     job.experience,
     location,
     job.locationType !== "Unknown" && !location.toLowerCase().includes(job.locationType.toLowerCase()) ? job.locationType : "",
@@ -40,7 +41,7 @@ export function JobRow({
   const sourceDateLabel = job.publishedAt ? "Posted" : "Added to Jobsy";
 
   return (
-    <Card size="sm" className="job-card">
+    <Card size="sm" className="job-card" data-compact-company={compactCompany}>
       <CardHeader className="job-card-header">
         <CompanyMark
           name={job.companyName}

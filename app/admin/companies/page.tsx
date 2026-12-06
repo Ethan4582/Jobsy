@@ -1,3 +1,4 @@
+import { requireAdmin } from "@/lib/admin-auth";
 import Link from "next/link";
 import { SearchIcon } from "lucide-react";
 import { CompanyMark } from "@/components/company-mark";
@@ -13,6 +14,7 @@ interface Props {
 }
 
 export default async function AdminCompaniesPage({ searchParams }: Props) {
+  await requireAdmin();
   const query = (await searchParams).q;
   const value = (Array.isArray(query) ? query[0] : query)?.trim() || "";
   const companies = (await getCompanies()).filter((company) =>
@@ -24,10 +26,10 @@ export default async function AdminCompaniesPage({ searchParams }: Props) {
       <header className="admin-page-heading">
         <div>
           <p className="eyebrow">Company records</p>
-          <h1>Edit company profiles</h1>
-          <p>Review scanned details, replace missing logos, and correct public profile copy.</p>
+          <h1>Companies</h1>
+          <p>Review company profiles, source platforms, and scan status.</p>
         </div>
-        <Badge variant="secondary">Local preview</Badge>
+        <Badge variant="secondary">Read-only</Badge>
       </header>
       <form className="admin-search" action="/admin/companies">
         <InputGroup>
@@ -46,7 +48,7 @@ export default async function AdminCompaniesPage({ searchParams }: Props) {
                 <TableCell>{company.provider}</TableCell>
                 <TableCell>{company.openRoleCount}</TableCell>
                 <TableCell><Badge variant="secondary">{company.scanStatus}</Badge></TableCell>
-                <TableCell><Button variant="outline" size="sm" render={<Link href={`/admin/companies/${company.slug}`} />}>Edit</Button></TableCell>
+                <TableCell><Button variant="outline" size="sm" render={<Link href={`/admin/companies/${company.slug}`} />}>Review</Button></TableCell>
               </TableRow>
             ))}
           </TableBody>

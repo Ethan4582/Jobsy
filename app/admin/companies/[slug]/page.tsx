@@ -1,3 +1,4 @@
+import { requireAdmin } from "@/lib/admin-auth";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ImageUpIcon } from "lucide-react";
@@ -11,6 +12,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { getCompanyBySlug } from "@/lib/jobs/repository";
 
 export default async function AdminCompanyEditPage({ params }: { params: Promise<{ slug: string }> }) {
+  await requireAdmin();
   const company = await getCompanyBySlug((await params).slug);
   if (!company) notFound();
 
@@ -21,13 +23,13 @@ export default async function AdminCompanyEditPage({ params }: { params: Promise
       </Link>
       <header className="admin-page-heading admin-edit-heading">
         <div>
-          <p className="eyebrow">Edit profile</p>
+          <p className="eyebrow">Company profile</p>
           <h1>{company.name}</h1>
-          <p>These controls are visual only until the local admin write flow is connected.</p>
+          <p>Read-only preview. Profile editing and logo uploads are not connected yet.</p>
         </div>
         <Button disabled>Save changes</Button>
       </header>
-      <form className="admin-edit-grid">
+      <fieldset disabled className="admin-edit-grid">
         <Card className="admin-form-section">
           <CardHeader><CardTitle>Public profile</CardTitle></CardHeader>
           <CardContent>
@@ -40,8 +42,8 @@ export default async function AdminCompanyEditPage({ params }: { params: Promise
           </CardContent>
         </Card>
         <Card className="admin-logo-panel">
-          <CardHeader><CompanyMark name={company.name} logoUrl={company.profile?.logoUrl} size="lg" /><CardTitle>Company logo</CardTitle><CardDescription>Images are resized, converted to WebP, and stored in R2.</CardDescription></CardHeader>
-          <CardContent><Field><FieldLabel><ImageUpIcon aria-hidden="true" />Choose image</FieldLabel><Input type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" /></Field></CardContent>
+          <CardHeader><CompanyMark name={company.name} logoUrl={company.profile?.logoUrl} size="lg" /><CardTitle>Company logo</CardTitle><CardDescription>Current logo from the company source. Uploads will be available when media storage is connected.</CardDescription></CardHeader>
+          <CardContent><Field><FieldLabel><ImageUpIcon aria-hidden="true" />Choose image</FieldLabel><Input type="file" disabled accept="image/png,image/jpeg,image/webp,image/svg+xml" /></Field></CardContent>
         </Card>
         <Card className="admin-form-section admin-links-section">
           <CardHeader><CardTitle>Company links</CardTitle></CardHeader>
@@ -62,7 +64,7 @@ export default async function AdminCompanyEditPage({ params }: { params: Promise
             ))}</FieldGroup></FieldSet> : <Empty><EmptyHeader><EmptyTitle>No contacts added</EmptyTitle><EmptyDescription>Add LinkedIn contacts when the write flow is connected.</EmptyDescription></EmptyHeader></Empty>}
           </CardContent>
         </Card>
-      </form>
+      </fieldset>
     </>
   );
 }

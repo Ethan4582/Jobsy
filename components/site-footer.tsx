@@ -11,7 +11,10 @@ const BROWSE = [
 
 const RESOURCES = [
   { href: "/about", label: "About" },
+  { href: "/issue", label: "Raise an issue" },
+  { href: "/feature-request", label: "Request a feature" },
   { href: "/terms-of-service", label: "Terms of Service" },
+  { href: "/sitemap.xml", label: "Sitemap" },
 ];
 
 export function SiteFooter() {
@@ -36,7 +39,7 @@ export function SiteFooter() {
         <nav className="footer-col" aria-label="Browse">
           <h2>Browse</h2>
           {BROWSE.map((link) => (
-            <Link key={link.href} href={link.href}>{link.label}</Link>
+            link.href === "/sitemap.xml" ? <a key={link.href} href={link.href}>{link.label}</a> : <Link key={link.href} href={link.href}>{link.label}</Link>
           ))}
         </nav>
         <nav className="footer-col" aria-label="Roles"><h2>Roles</h2>{[
@@ -48,7 +51,7 @@ export function SiteFooter() {
         <nav className="footer-col" aria-label="Resources">
           <h2>Resources</h2>
           {RESOURCES.map((link) => (
-            <Link key={link.href} href={link.href}>{link.label}</Link>
+            link.href === "/sitemap.xml" ? <a key={link.href} href={link.href}>{link.label}</a> : <Link key={link.href} href={link.href}>{link.label}</Link>
           ))}
         </nav>
         <nav className="footer-col" aria-label="Connect">

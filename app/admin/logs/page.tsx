@@ -1,3 +1,4 @@
+import { requireAdmin } from "@/lib/admin-auth";
 import Link from "next/link";
 import { AlertCircleIcon } from "lucide-react";
 import { Alert, AlertAction, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -11,6 +12,7 @@ import { getCompanies } from "@/lib/jobs/repository";
 interface Props { searchParams: Promise<{ type?: string | string[] }> }
 
 export default async function AdminLogsPage({ searchParams }: Props) {
+  await requireAdmin();
   const rawType = (await searchParams).type;
   const selected = (Array.isArray(rawType) ? rawType[0] : rawType) as AdminIssueCategory | undefined;
   const allIssues = getAdminIssues(await getCompanies());

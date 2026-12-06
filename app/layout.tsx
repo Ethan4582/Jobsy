@@ -1,3 +1,4 @@
+import { SmoothScroll } from "@/components/smooth-scroll";
 import type { Metadata } from "next";
 import Script from "next/script";
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -23,7 +24,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
   return (
     <html lang="en" className="font-sans">
       <body>
-        <TooltipProvider>{children}</TooltipProvider>
+        <SmoothScroll /><TooltipProvider>{children}</TooltipProvider>
       </body>
       {analyticsToken ? (
         <Script

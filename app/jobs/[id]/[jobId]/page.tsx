@@ -1,3 +1,4 @@
+import { compactSalary } from "@/lib/jobs/salary";
 import { formatRelativeDate } from "@/lib/jobs/format";
 import { BookmarkButton } from "@/components/bookmark-button";
 import { bookmarkData } from "@/lib/bookmarks";
@@ -51,7 +52,7 @@ export default async function JobPage({ params }: Props) {
       <article className="company-detail-main">
         {company ? <CompanyHeading company={company} headingLevel="h2" /> : <p>{job.companyName}</p>}
         <Card className="job-apply-card">
-          <CardHeader><div className="job-title-apply"><CardTitle><h1>{job.title}</h1></CardTitle><div className="job-action-controls"><BookmarkButton entry={bookmarkData(job, company)} />{job.status === "open" ? <div className="job-apply-date"><Button className="apply-button" size="lg" render={<a href={officialJobOverview(job)} target="_blank" rel="noreferrer" />}>Apply</Button><time dateTime={sourceDate}>{job.publishedAt ? "Posted" : "Added"} {formatRelativeDate(sourceDate)}</time></div> : null}</div></div><p className="job-summary-location">{[job.salary, locationLabel(job.locationRaw, job.locationType)].filter(Boolean).join(" • ")}</p></CardHeader>
+          <CardHeader><div className="job-title-apply"><CardTitle><h1>{job.title}</h1></CardTitle><div className="job-action-controls"><BookmarkButton entry={bookmarkData(job, company)} />{job.status === "open" ? <div className="job-apply-date"><Button className="apply-button" size="lg" render={<a href={officialJobOverview(job)} target="_blank" rel="noreferrer" />}>Apply</Button><time dateTime={sourceDate}>{job.publishedAt ? "Posted" : "Added"} {formatRelativeDate(sourceDate)}</time></div> : null}</div></div><p className="job-summary-location">{[compactSalary(job.salary || ""), locationLabel(job.locationRaw, job.locationType)].filter(Boolean).join(" • ")}</p></CardHeader>
           <CardContent>
             <dl className="job-summary-grid">{details.map(item => <div key={item.label}><dt>{item.label}</dt><dd>{item.value}</dd></div>)}</dl>
             {job.status === "closed" ? <Alert><AlertTitle>Role closed</AlertTitle><AlertDescription>This role is no longer listed. Explore the openings below.</AlertDescription></Alert> : null}

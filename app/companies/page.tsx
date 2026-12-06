@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { BriefcaseBusinessIcon, MapPinIcon } from "lucide-react";
+
 import { FacetFilters } from "@/components/facet-filters";
 import { FilterDisclosure } from "@/components/filter-disclosure";
 import { selectedValues } from "@/lib/jobs/filters";
@@ -88,19 +88,18 @@ export default async function CompaniesPage({
                       size="lg"
                     />
                     <div className="company-row-body">
-                      <h3>
-                        <Link href={companyPath(company.slug)}>{company.name}</Link>
-                      </h3>
-                      {company.profile?.tagline ? <p>{company.profile.tagline}</p> : null}
-                      <span className="company-row-meta">
-                        <BriefcaseBusinessIcon aria-hidden="true" />
-                        {company.openRoleCount} open{" "}
-                        {company.openRoleCount === 1 ? "role" : "roles"}
-                      </span>
-                      <div className="company-row-extra">{company.countries.length ? <span><MapPinIcon aria-hidden="true" />{company.countries.slice(0, 3).join(" / ")}</span> : null}{company.linkedinUrl ? <a href={company.linkedinUrl} target="_blank" rel="noreferrer"><LinkedInMark aria-hidden="true" /><span>{company.linkedinUrl.replace(/^https?:\/\/(www\.)?/, "").replace(/\/$/, "")}</span></a> : null}</div>
+                      <div className="company-row-heading">
+                        <h3><Link href={companyPath(company.slug)}>{company.name}</Link></h3>
+                        {company.profile?.tagline ? <><span className="company-row-separator" aria-hidden="true">•</span><p>{company.profile.tagline}</p></> : null}
+                      </div>
+                      <div className="company-row-meta">
+                        <span className="company-row-openings">{company.openRoleCount} open {company.openRoleCount === 1 ? "role" : "roles"}</span>
+                        {company.countries.length ? <span className="company-row-location">{company.countries.slice(0, 3).join(" / ")}</span> : null}
+                        {company.linkedinUrl ? <a className="company-row-linkedin" href={company.linkedinUrl} target="_blank" rel="noreferrer" aria-label={`${company.name} on LinkedIn`} title="LinkedIn"><LinkedInMark aria-hidden="true" /></a> : null}
+                      </div>
                     </div>
                     <Button
-                      className="company-row-action"
+                      className="company-row-action apply-button"
                       render={<Link href={companyPath(company.slug)} />}
                     >
                       View jobs

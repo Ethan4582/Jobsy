@@ -1,4 +1,5 @@
 "use client";
+import { FeedbackChallenge } from "@/components/feedback-challenge";
 import { useActionState } from "react";
 import { Button } from "@/components/ui/button";
 import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
@@ -18,7 +19,8 @@ export function IssueForm({ companySlug, companyName, jobId, jobTitle }: { compa
       <fieldset className="issue-reasons"><legend>What’s the issue?</legend><p id="issue-reason-help">Select all that apply, or leave a remark below.</p>{["Job expired", "Broken URL", "Other"].map(reason => <label key={reason} className="facet-checkbox"><input type="checkbox" name="reasons" value={reason} aria-describedby="issue-reason-help" /><span>{reason}</span></label>)}</fieldset>
       <Field><FieldLabel htmlFor="issue-description">Describe the issue</FieldLabel><Textarea id="issue-description" name="description" maxLength={2000} rows={5} placeholder="Tell us what happened, which link is broken, or anything else we should know." /></Field>
       {state.status === "error" ? <p role="alert" className="issue-error">{state.message}</p> : null}
-      <Button type="submit" disabled={pending}>{pending ? "Sending…" : "Send issue"}</Button>
+      <FeedbackChallenge resetKey={state} />
+      <Button type="submit" size="sm" className="apply-button feedback-submit" disabled={pending}>{pending ? "Sending…" : "Send issue"}</Button>
     </FieldGroup>
   </form>;
 }
