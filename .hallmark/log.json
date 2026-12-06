@@ -1,5 +1,13 @@
 [
   {
+    "date": "2026-12-01",
+    "macrostructure": "Index-First",
+    "theme": "studied-DNA (source: supplied YC screenshots)",
+    "theme_axes": "light / humanist-sans / white-paper / orange-accent / functional-blue-links",
+    "enrichment": "none",
+    "brief": "YC-inspired compact job feed and source-first hero"
+  },
+  {
     "date": "2026-11-30",
     "macrostructure": "Index-First",
     "theme": "custom",

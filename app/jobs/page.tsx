@@ -28,25 +28,46 @@ export default async function JobsPage({ searchParams }: JobsPageProps) {
     company: single(raw.company),
   };
   const page = Number(single(raw.page) || 1);
-  const [result, companies] = await Promise.all([queryJobs({ ...values, page, limit: 30 }), getCompanies()]);
+  const [result, companies] = await Promise.all([
+    queryJobs({ ...values, page, limit: 30 }),
+    getCompanies(),
+  ]);
 
   return (
     <PageShell>
-      <main className="mx-auto w-full max-w-5xl px-4 pt-12 sm:px-6 sm:pt-16">
-        <header className="max-w-2xl">
-          <h1 className="font-display text-3xl font-bold tracking-tight">Software roles</h1>
-          <p className="mt-2 text-muted-foreground">Search normalized titles, companies, role families, and job summaries.</p>
+      <main id="main-content" className="page-width page-main">
+        <header className="page-heading">
+          <p className="eyebrow">Find your next role</p>
+          <h1>
+            Software roles<span className="brand-dot">.</span>
+          </h1>
+          <p className="mt-2 text-muted-foreground">
+            Search normalized titles, companies, role families, and job
+            summaries.
+          </p>
         </header>
-        <section aria-label="Job filters" className="mt-8">
-          <JobsFilter values={values} companyName={companies.find((company) => company.slug === values.company)?.name} />
+        <section aria-label="Job filters" className="filter-panel">
+          <JobsFilter
+            values={values}
+            companyName={
+              companies.find((company) => company.slug === values.company)?.name
+            }
+          />
         </section>
         <section aria-labelledby="job-results" className="mt-10">
-          <div className="mb-4 flex items-center justify-between gap-4">
-            <h2 id="job-results" className="font-display text-xl font-bold">{result.total.toLocaleString()} {result.total === 1 ? "role" : "roles"}</h2>
+          <div className="results-bar">
+            <h2 id="job-results">
+              {result.total.toLocaleString()}{" "}
+              {result.total === 1 ? "role" : "roles"}
+            </h2>
             <p className="text-sm text-muted-foreground">Newest first</p>
           </div>
           <JobList jobs={result.jobs} companies={companies} />
-          <PaginationNav page={result.page} pageCount={result.pageCount} searchParams={values} />
+          <PaginationNav
+            page={result.page}
+            pageCount={result.pageCount}
+            searchParams={values}
+          />
         </section>
       </main>
     </PageShell>

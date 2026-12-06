@@ -1,11 +1,13 @@
 import { describe, expect, it } from "vitest";
 import {
   classifyRole,
+  extractSalary,
   isSoftwareRole,
   normalizeCountry,
   normalizeEmploymentType,
   normalizeLocationType,
   normalizeProviderJob,
+  jobEnrichmentHash,
   stripHtml,
 } from "@/lib/jobs/normalize";
 import type { CompanySource } from "@/lib/jobs/types";
@@ -39,8 +41,15 @@ describe("job normalization", () => {
     expect(normalizeEmploymentType("Employee")).toBe("Full-time");
     expect(normalizeEmploymentType("Permanent")).toBe("Full-time");
     expect(normalizeEmploymentType("Contractor")).toBe("Contract");
+    expect(normalizeEmploymentType("", "Engineer", "This is a full-time role.")).toBe("Full-time");
     expect(normalizeLocationType("", "Remote - India")).toBe("Remote");
     expect(normalizeLocationType("Hybrid", "Bengaluru")).toBe("Hybrid");
+  });
+
+  it("extracts only explicit compensation ranges", () => {
+    expect(extractSalary("The annual range is $160K - $190K USD per year.")).toBe("$160K - $190K USD per year");
+    expect(extractSalary("Compensation is competitive.")).toBe("");
+    expect(extractSalary("The role includes 0.5% - 1.0% equity.")).toBe("");
   });
 
   it("recognizes common locations without inventing a country", () => {
@@ -71,6 +80,52 @@ describe("job normalization", () => {
     expect(normalized.country).toBe("India");
     expect(normalized.locationType).toBe("Remote");
     expect(normalized.employmentType).toBe("Full-time");
+  });
+
+  it("preserves reviewed metadata only while the source content is unchanged", () => {
+    const providerJob = {
+      externalId: "job-43",
+      title: "Software Engineer",
+      location: "New York",
+      descriptionHtml: "<p>Build systems.</p>",
+      jobUrl: "https://jobs.ashbyhq.com/example/job-43",
+    };
+    const original = normalizeProviderJob(
+      company,
+      "ashby",
+      providerJob,
+      "2026-11-30T00:00:00.000Z",
+    );
+    const reviewed = {
+      ...original,
+      employmentType: "Full-time" as const,
+      roleCategory: "Backend" as const,
+      enrichment: {
+        version: 1 as const,
+        contentHash: jobEnrichmentHash(original),
+        enrichedAt: "2026-12-01T00:00:00.000Z",
+        fields: ["employmentType", "roleCategory"],
+      },
+    };
+
+    const unchanged = normalizeProviderJob(
+        company,
+        "ashby",
+        providerJob,
+        "2026-12-02T00:00:00.000Z",
+        reviewed,
+      );
+    expect(unchanged.employmentType).toBe("Full-time");
+    expect(unchanged.roleCategory).toBe("Backend");
+    expect(
+      normalizeProviderJob(
+        company,
+        "ashby",
+        { ...providerJob, descriptionHtml: "<p>Build different systems.</p>" },
+        "2026-12-02T00:00:00.000Z",
+        reviewed,
+      ).enrichment,
+    ).toBeUndefined();
   });
 
   it("converts simple HTML to readable text", () => {

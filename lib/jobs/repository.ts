@@ -1,4 +1,5 @@
 import { getCloudflareContext } from "@opennextjs/cloudflare";
+import { diversifyRecentJobs } from "@/lib/jobs/diversify";
 import type { CompanyRecord, JobQuery, JobQueryResult, JobSnapshot, NormalizedJob } from "@/lib/jobs/types";
 
 function emptySnapshot(): JobSnapshot {
@@ -41,6 +42,7 @@ interface D1JobRow {
   last_seen_at: string;
   closed_at: string;
   status: NormalizedJob["status"];
+  enrichment_json?: string;
 }
 
 interface D1CompanyRow {
@@ -84,6 +86,10 @@ function toJob(row: D1JobRow): NormalizedJob {
     lastSeenAt: row.last_seen_at,
     closedAt: row.closed_at,
     status: row.status,
+    enrichment:
+      row.enrichment_json && row.enrichment_json !== "{}"
+        ? JSON.parse(row.enrichment_json)
+        : undefined,
   };
 }
 
@@ -212,7 +218,37 @@ export async function queryJobs(query: JobQuery = {}): Promise<JobQueryResult> {
 }
 
 export async function getRecentJobs(limit = 30): Promise<NormalizedJob[]> {
-  return (await queryJobs({ limit })).jobs;
+  const db = await getD1();
+  let candidates: NormalizedJob[] = [];
+
+  if (db) {
+    try {
+      const result = await db.prepare(`
+        WITH ranked AS (
+          SELECT j.*, ROW_NUMBER() OVER (
+            PARTITION BY j.company_slug
+            ORDER BY j.first_seen_at DESC, j.id ASC
+          ) AS company_rank
+          FROM jobs j
+          WHERE j.status = 'open'
+        )
+        SELECT * FROM ranked
+        WHERE company_rank <= 6
+        ORDER BY first_seen_at DESC, id ASC
+        LIMIT ?
+      `).bind(Math.max(limit * 8, 120)).all<D1JobRow>();
+      candidates = result.results.map(toJob);
+    } catch (error) {
+      console.warn("D1 recent-feed query failed; using the local snapshot.", error);
+    }
+  }
+
+  if (candidates.length === 0) {
+    candidates = (await getLocalSnapshot()).jobs;
+  }
+
+  const dailySeed = new Date().toISOString().slice(0, 10);
+  return diversifyRecentJobs(candidates, limit, dailySeed);
 }
 
 export async function getJobById(id: string): Promise<NormalizedJob | null> {

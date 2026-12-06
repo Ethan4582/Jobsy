@@ -4,15 +4,19 @@ import { CompanyProfile } from "@/components/company-profile";
 import { getCompanyBySlug, getJobById } from "@/lib/jobs/repository";
 import { jobPath } from "@/lib/jobs/presentation";
 export const dynamic = "force-dynamic";
-interface Props { params: Promise<{ id: string }> }
+interface Props { params: Promise<{ id: string }>; searchParams: Promise<{ tab?: string | string[] }> }
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const company = await getCompanyBySlug((await params).id);
   return { title: company?.name || "Job" };
 }
-export default async function CompanyOrLegacyJobPage({ params }: Props) {
+export default async function CompanyOrLegacyJobPage({ params, searchParams }: Props) {
   const { id } = await params;
   const company = await getCompanyBySlug(id);
-  if (company) return <CompanyProfile company={company} />;
+  if (company) {
+    const requestedTab = (await searchParams).tab;
+    const tab = (Array.isArray(requestedTab) ? requestedTab[0] : requestedTab) === "jobs" ? "jobs" : "company";
+    return <CompanyProfile company={company} tab={tab} />;
+  }
   const job = await getJobById(id);
   if (job) permanentRedirect(jobPath(job));
   notFound();

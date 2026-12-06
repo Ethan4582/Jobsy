@@ -1,8 +1,10 @@
-export type Provider = "ashby" | "greenhouse" | "lever" | "keka" | "gem" | "external";
+export type Provider =
+  "ashby" | "greenhouse" | "lever" | "keka" | "gem" | "external";
 
 export type JobStatus = "open" | "closed";
 
-export type EmploymentType = "Full-time" | "Part-time" | "Contract" | "Internship" | "Unknown";
+export type EmploymentType =
+  "Full-time" | "Part-time" | "Contract" | "Internship" | "Unknown";
 
 export type LocationType = "Remote" | "Hybrid" | "On-site" | "Unknown";
 
@@ -20,6 +22,13 @@ export type RoleCategory =
   | "Engineering Management"
   | "Solutions"
   | "Software Engineering";
+
+export interface JobEnrichmentState {
+  version: 1;
+  contentHash: string;
+  enrichedAt: string;
+  fields: string[];
+}
 
 export interface CompanyProfileData {
   tagline?: string;
@@ -74,6 +83,7 @@ export interface NormalizedJob {
   lastSeenAt: string;
   closedAt: string;
   status: JobStatus;
+  enrichment?: JobEnrichmentState;
 }
 
 export interface ProviderJob {
@@ -106,6 +116,26 @@ export interface JobSnapshot {
   generatedAt: string;
   companies: CompanyRecord[];
   jobs: NormalizedJob[];
+}
+
+export type ScanDeltaChange = "new" | "changed" | "reopened" | "closed";
+
+export interface ScanDelta {
+  version: 1;
+  scanId: string;
+  generatedAt: string;
+  summary: {
+    companies: number;
+    jobs: Record<ScanDeltaChange, number>;
+  };
+  companies: Array<{
+    change: "new" | "changed";
+    record: CompanyRecord;
+  }>;
+  jobs: Array<{
+    change: ScanDeltaChange;
+    record: NormalizedJob;
+  }>;
 }
 
 export interface JobQuery {

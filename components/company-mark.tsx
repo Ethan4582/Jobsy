@@ -1,5 +1,5 @@
+import { Building2Icon } from "lucide-react";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
-import { initials } from "@/lib/jobs/format";
 
 interface CompanyMarkProps {
   name: string;
@@ -7,12 +7,19 @@ interface CompanyMarkProps {
   size?: "sm" | "default" | "lg";
 }
 
-export function CompanyMark({ name, logoUrl, size = "default" }: CompanyMarkProps) {
-
+export function CompanyMark({
+  name,
+  logoUrl,
+  size = "default",
+}: CompanyMarkProps) {
   return (
-    <Avatar size={size}>
-      {logoUrl ? <AvatarImage src={logoUrl} alt="" className="object-contain" /> : null}
-      <AvatarFallback>{initials(name)}</AvatarFallback>
+    <Avatar size={size} className="company-mark" role="img" aria-label={name}>
+      {logoUrl ? (
+        <AvatarImage src={logoUrl} alt="" className="object-contain" />
+      ) : null}
+      <AvatarFallback>
+        <Building2Icon aria-hidden="true" />
+      </AvatarFallback>
     </Avatar>
   );
 }

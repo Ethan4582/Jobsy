@@ -53,9 +53,12 @@ The scanner reports new, changed, unchanged, reopened, and closed roles. Repeate
 
 The current scanner does **not** skip network requests for previously known jobs or implement conditional HTTP caching. It avoids duplicate records, while refreshing board data.
 
+Each local scan writes `data/scan-delta.json` with new, changed, reopened, and closed records from that run. Unchanged records are omitted, which keeps the optional AI review batch small. To replace a local test snapshot with the selected company list, use `--reset`. Reset is intentionally unavailable for remote D1 scans.
+
 ```bash
 bun run scan --company=YOUR_COMPANY_SLUG
 bun run scan --limit=10 --concurrency=2
+bun run scan --reset
 ```
 
 ## Application

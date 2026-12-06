@@ -1,39 +1,123 @@
 import Link from "next/link";
-import { ExternalLinkIcon } from "lucide-react";
+import { BriefcaseBusinessIcon, GlobeIcon, NetworkIcon, UsersIcon } from "lucide-react";
 import { CompanyMark } from "./company-mark";
-import { JobList } from "./job-list";
 import { PageShell } from "./page-shell";
-import { Button } from "./ui/button";
-import { Card, CardHeader, CardTitle, CardContent } from "./ui/card";
-import { Tabs, TabsList, TabsTrigger, TabsContent } from "./ui/tabs";
 import { Badge } from "./ui/badge";
+import {
+  Breadcrumb,
+  BreadcrumbItem,
+  BreadcrumbLink,
+  BreadcrumbList,
+  BreadcrumbPage,
+  BreadcrumbSeparator,
+} from "./ui/breadcrumb";
+import { Button } from "./ui/button";
+import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "./ui/card";
+import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "./ui/empty";
+import { Separator } from "./ui/separator";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "./ui/tabs";
+import { formatRelativeDate } from "@/lib/jobs/format";
+import { jobPath, locationLabel } from "@/lib/jobs/presentation";
 import { queryJobs } from "@/lib/jobs/repository";
-import type { CompanyRecord } from "@/lib/jobs/types";
+import type { CompanyRecord, NormalizedJob } from "@/lib/jobs/types";
 
-export async function CompanyProfile({ company }: { company: CompanyRecord }) {
+function jobMeta(job: NormalizedJob): string[] {
+  return [locationLabel(job.locationRaw, job.locationType), job.employmentType !== "Unknown" ? job.employmentType : "", job.salary, job.experience].filter(Boolean);
+}
+
+function CompanyJobRows({ jobs }: { jobs: NormalizedJob[] }) {
+  if (jobs.length === 0) return (
+    <Empty className="company-jobs-empty">
+      <EmptyHeader>
+        <EmptyMedia variant="icon"><BriefcaseBusinessIcon /></EmptyMedia>
+        <EmptyTitle>No open roles</EmptyTitle>
+        <EmptyDescription>This company does not have an active role in the latest scan.</EmptyDescription>
+      </EmptyHeader>
+    </Empty>
+  );
+  return (
+    <div className="company-job-list">
+      {jobs.map((job) => (
+        <Card key={job.id} size="sm" className="company-job-row">
+          <CardHeader>
+            <CardDescription>Added {formatRelativeDate(job.firstSeenAt)}</CardDescription>
+            <CardTitle><Link href={jobPath(job)}>{job.title}</Link></CardTitle>
+          </CardHeader>
+          <CardContent>
+            <div className="company-job-meta">{jobMeta(job).map((item) => <Badge key={item} variant="secondary">{item}</Badge>)}</div>
+            {job.descriptionSnippet ? <CardDescription className="company-job-summary">{job.descriptionSnippet}</CardDescription> : null}
+          </CardContent>
+          <CardFooter>
+            <Button size="lg" render={<Link href={jobPath(job)} />}>Apply</Button>
+          </CardFooter>
+        </Card>
+      ))}
+    </div>
+  );
+}
+
+export async function CompanyProfile({ company, tab = "company" }: { company: CompanyRecord; tab?: "company" | "jobs" }) {
   const result = await queryJobs({ company: company.slug, limit: 50 });
   const profile = company.profile;
   const description = profile?.description || profile?.sourceDescription || "";
-  const links = [{ label: "Website", url: company.websiteUrl }, { label: "LinkedIn", url: company.linkedinUrl }, { label: "Careers", url: company.canonicalCareersUrl }].filter((item) => item.url);
-  return <PageShell><main className="mx-auto w-full max-w-6xl px-4 pt-10 sm:px-6 sm:pt-14">
-    <Link href="/companies" className="text-sm text-muted-foreground hover:text-primary">← All companies</Link>
-    <div className="mt-8 grid min-w-0 gap-10 lg:grid-cols-[minmax(0,1fr)_17rem] lg:gap-12">
-      <div className="min-w-0">
-        <header className="flex items-start gap-4 pb-8"><CompanyMark name={company.name} logoUrl={profile?.logoUrl} size="lg" /><div className="min-w-0"><h1 className="font-display text-3xl font-bold tracking-tight">{company.name}</h1>{profile?.tagline ? <p className="mt-2 leading-relaxed text-muted-foreground">{profile.tagline}</p> : null}<div className="mt-3"><Badge variant="secondary">{result.total} open {result.total === 1 ? "role" : "roles"}</Badge></div></div></header>
-        <Tabs defaultValue="jobs"><TabsList variant="line"><TabsTrigger value="company">Company</TabsTrigger><TabsTrigger value="jobs">Jobs <span className="tabular-nums">{result.total}</span></TabsTrigger></TabsList>
-          <TabsContent value="company" className="mt-7"><h2 className="font-display text-xl font-bold">About {company.name}</h2>{description ? <p className="mt-4 max-w-prose whitespace-pre-line text-base leading-8 text-foreground/90">{description}</p> : <p className="mt-4 text-sm text-muted-foreground">A company introduction hasn’t been added yet.</p>}</TabsContent>
-          <TabsContent value="jobs" className="mt-6">
-            {description ? <p className="mb-7 max-w-prose text-sm leading-7 text-muted-foreground">{profile?.description || (description.length <= 500 ? description : "")}</p> : null}
-            <div className="mb-4 flex items-center justify-between gap-3"><h2 className="font-display text-xl font-bold">Open roles</h2><Button variant="ghost" size="sm" render={<Link href={`/jobs?company=${encodeURIComponent(company.slug)}`} />}>Search roles</Button></div>
-            <JobList jobs={result.jobs} companies={[company]} />
-            {result.total > result.jobs.length ? <p className="mt-5 text-sm text-muted-foreground">Showing {result.jobs.length} of {result.total} roles. <Link className="text-primary hover:underline" href={`/jobs?company=${encodeURIComponent(company.slug)}`}>Browse all roles</Link></p> : null}
-          </TabsContent>
-        </Tabs>
-      </div>
-      <aside className="flex h-fit flex-col gap-6 lg:sticky lg:top-6">
-        <Card><CardHeader><CardTitle>{company.name}</CardTitle></CardHeader><CardContent className="flex flex-col gap-4">{links.map((link) => <a key={link.label} href={link.url} target="_blank" rel="noreferrer" className="flex items-center justify-between text-sm text-primary hover:underline">{link.label}<ExternalLinkIcon className="size-4" /></a>)}</CardContent></Card>
-        {profile?.contacts?.length ? <Card><CardHeader><CardTitle>Contacts</CardTitle></CardHeader><CardContent className="flex flex-col gap-5">{profile.contacts.map((contact) => <a key={contact.url} href={contact.url} target="_blank" rel="noreferrer" className="text-sm hover:text-primary"><span className="font-medium">{contact.name} ↗</span>{contact.role ? <span className="mt-1 block text-muted-foreground">{contact.role}</span> : null}</a>)}</CardContent></Card> : null}
-      </aside>
-    </div>
-  </main></PageShell>;
+  return (
+    <PageShell>
+      <main id="main-content" className="page-width page-main company-page">
+        <Breadcrumb className="breadcrumbs">
+          <BreadcrumbList>
+            <BreadcrumbItem><BreadcrumbLink render={<Link href="/" />}>Home</BreadcrumbLink></BreadcrumbItem>
+            <BreadcrumbSeparator />
+            <BreadcrumbItem><BreadcrumbLink render={<Link href="/companies" />}>Companies</BreadcrumbLink></BreadcrumbItem>
+            <BreadcrumbSeparator />
+            <BreadcrumbItem><BreadcrumbPage>{company.name}</BreadcrumbPage></BreadcrumbItem>
+          </BreadcrumbList>
+        </Breadcrumb>
+        <header className="company-profile-heading">
+          <CompanyMark name={company.name} logoUrl={profile?.logoUrl} size="lg" />
+          <div><h1>{company.name}</h1><p>{profile?.tagline || `${company.name} company profile and open roles.`}</p></div>
+        </header>
+        <div className="profile-layout">
+          <div className="profile-content">
+            <Tabs defaultValue={tab} className="profile-tabs">
+              <div className="company-tab-bar">
+                <TabsList variant="line"><TabsTrigger value="company">Company</TabsTrigger><TabsTrigger value="jobs">Jobs <Badge variant="secondary">{result.total}</Badge></TabsTrigger></TabsList>
+                {company.websiteUrl ? <Button variant="link" render={<a href={company.websiteUrl} target="_blank" rel="noreferrer" />}>Website</Button> : null}
+              </div>
+              <Separator />
+              <TabsContent value="company" className="company-tab-content">
+                <section className="company-about"><h2>About {company.name}</h2>{description ? <p>{description}</p> : <p className="placeholder-copy">A reviewed company introduction has not been added yet.</p>}</section>
+                <section className="company-jobs-section">
+                  <div className="company-section-heading"><div><p className="eyebrow">Recent openings</p><h2>Jobs at {company.name}</h2></div>{result.total > 0 ? <Link href={`/jobs/${company.slug}?tab=jobs`}>View all jobs</Link> : null}</div>
+                  <CompanyJobRows jobs={result.jobs.slice(0, 5)} />
+                </section>
+              </TabsContent>
+              <TabsContent value="jobs" className="company-tab-content">
+                <section className="company-jobs-section all-company-jobs"><div className="company-section-heading"><div><p className="eyebrow">All openings</p><h2>{result.total} open {result.total === 1 ? "role" : "roles"}</h2></div></div><CompanyJobRows jobs={result.jobs} /></section>
+              </TabsContent>
+            </Tabs>
+          </div>
+          <aside className="profile-aside">
+            <Card className="company-facts">
+              <CardHeader>
+                <CompanyMark name={company.name} logoUrl={profile?.logoUrl} size="lg" />
+                <CardTitle>{company.name}</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <dl><div><dt>Open roles</dt><dd>{result.total}</dd></div><div><dt>Career platform</dt><dd>{company.provider}</dd></div><div><dt>Scan status</dt><dd><Badge variant="secondary">{company.scanStatus}</Badge></dd></div></dl>
+              </CardContent>
+              <CardFooter className="company-social-links">
+                {company.websiteUrl ? <Button variant="outline" size="icon" render={<a href={company.websiteUrl} target="_blank" rel="noreferrer" aria-label={`${company.name} website`} />}><GlobeIcon /></Button> : <Button variant="outline" size="icon" disabled aria-label="Website unavailable"><GlobeIcon /></Button>}
+                {company.linkedinUrl ? <Button variant="outline" size="icon" render={<a href={company.linkedinUrl} target="_blank" rel="noreferrer" aria-label={`${company.name} on LinkedIn`} />}><NetworkIcon /></Button> : <Button variant="outline" size="icon" disabled aria-label="LinkedIn unavailable"><NetworkIcon /></Button>}
+                {company.canonicalCareersUrl ? <Button variant="outline" size="icon" render={<a href={company.canonicalCareersUrl} target="_blank" rel="noreferrer" aria-label={`${company.name} careers`} />}><BriefcaseBusinessIcon /></Button> : <Button variant="outline" size="icon" disabled aria-label="Careers page unavailable"><BriefcaseBusinessIcon /></Button>}
+              </CardFooter>
+            </Card>
+            <Card className="company-contacts">
+              <CardHeader><CardTitle><UsersIcon /> Contacts</CardTitle></CardHeader>
+              <CardContent>{profile?.contacts?.length ? <div>{profile.contacts.map((contact) => <Button key={contact.url} variant="ghost" render={<a href={contact.url} target="_blank" rel="noreferrer" />}><span>{contact.name}</span><NetworkIcon data-icon="inline-end" /></Button>)}</div> : <Empty><EmptyHeader><EmptyTitle>No contacts added</EmptyTitle><EmptyDescription>Contact links can be added from the admin workspace.</EmptyDescription></EmptyHeader></Empty>}</CardContent>
+            </Card>
+          </aside>
+        </div>
+      </main>
+    </PageShell>
+  );
 }

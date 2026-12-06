@@ -16,6 +16,8 @@
     "scan": "bun scripts/scan.ts --target=local",
     "scan:one": "bun scripts/scan.ts --target=local --limit=1",
     "scan:d1": "bun scripts/scan.ts --target=d1",
+    "enrich:jobs": "bun scripts/job-enrichment.ts prepare",
+    "enrich:jobs:import": "bun scripts/job-enrichment.ts import",
     "db:migrate:local": "wrangler d1 migrations apply jobsy-db --local",
     "db:migrate:remote": "wrangler d1 migrations apply jobsy-db --remote",
     "preview": "opennextjs-cloudflare build && opennextjs-cloudflare preview",
