@@ -59,7 +59,7 @@ export interface CompanyProfileData {
   logoSourceUrl?: string;
   sourceDescription?: string;
   enrichedAt?: string;
-  contacts?: Array<{ name: string; role?: string; url: string; photoUrl?: string }>;
+  contacts?: Array<{ name: string; role?: string; url: string }>;
 }
 
 export interface CompanySource {

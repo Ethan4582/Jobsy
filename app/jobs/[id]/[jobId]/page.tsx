@@ -1,3 +1,4 @@
+import { getSiteOrigin } from "@/lib/site-origin";
 import { compactSalary } from "@/lib/jobs/salary";
 import { formatRelativeDate } from "@/lib/jobs/format";
 import { BookmarkButton } from "@/components/bookmark-button";
@@ -25,13 +26,17 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const job = await getJobByCompanyAndExternalId(id, jobId);
   if (!job) return { title: "Job" };
   const title = `${job.title} at ${job.companyName}`;
+  const origin = await getSiteOrigin();
+  const url = origin + jobPath(job);
+  const image = { url: `${url}/social-image`, width: 1200, height: 630, alt: `${job.title} at ${job.companyName} — job details` };
   const description = [compactSalary(job.salary || ""), locationLabel(job.locationRaw, job.locationType), job.descriptionSnippet].filter(Boolean).join(" · ");
-  return { title, description, alternates: { canonical: jobPath(job) }, openGraph: { title, description, url: jobPath(job), images: [{ url: "/jobsy-logo.png", alt: "Jobsy" }] }, twitter: { card: "summary", title, description, images: ["/jobsy-logo.png"] } };
+  return { title, description, alternates: { canonical: url }, openGraph: { title, description, url, images: [image] }, twitter: { card: "summary_large_image", title, description, images: [image] } };
 }
 export default async function JobPage({ params }: Props) {
   const { id, jobId } = await params;
   const job = await getJobByCompanyAndExternalId(id, jobId);
   if (!job) notFound();
+  const origin = await getSiteOrigin();
   const [{ companyJobs, relatedJobs }, companies] = await Promise.all([getRelatedJobs(job), getCompanies()]);
   const company = companies.find(item => item.slug === job.companySlug);
   const visa = job.description.match(/(?:will (?:provide |offer )?(?:visa )?sponsor(?:ship)?|visa sponsorship (?:is )?(?:available|provided|not available)|(?:cannot|do not|does not|will not) (?:provide |offer )?(?:visa )?sponsor(?:ship)?)/i)?.[0];
@@ -53,7 +58,7 @@ export default async function JobPage({ params }: Props) {
     </BreadcrumbList></Breadcrumb>
     <div className="company-detail-layout">
       <article className="company-detail-main">
-        {company ? <CompanyHeading company={company} headingLevel="h2" share={{ url: `${(process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000").replace(/\/$/, "")}${jobPath(job)}`, text: [`${job.title} at ${job.companyName}`, compactSalary(job.salary || ""), locationLabel(job.locationRaw, job.locationType)].filter(Boolean).join(" · ") }} /> : <p>{job.companyName}</p>}
+        {company ? <CompanyHeading company={company} headingLevel="h2" share={{ url: `${origin}${jobPath(job)}`, text: job.title }} /> : <p>{job.companyName}</p>}
         <Card className="job-apply-card">
           <CardHeader><div className="job-title-apply"><CardTitle><h1>{job.title}</h1></CardTitle><div className="job-action-controls"><BookmarkButton entry={bookmarkData(job, company)} />{job.status === "open" ? <div className="job-apply-date"><Button className="apply-button" size="lg" render={<a href={officialJobOverview(job)} target="_blank" rel="noreferrer" />}>Apply</Button><time dateTime={sourceDate}>{job.publishedAt ? "Posted" : "Added"} {formatRelativeDate(sourceDate)}</time></div> : null}</div></div><p className="job-summary-location">{[compactSalary(job.salary || ""), locationLabel(job.locationRaw, job.locationType)].filter(Boolean).join(" • ")}</p></CardHeader>
           <CardContent>

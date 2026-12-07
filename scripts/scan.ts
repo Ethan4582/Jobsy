@@ -27,7 +27,6 @@ const companySchema = z.object({
           z.object({
             name: z.string(),
             role: z.string().optional(),
-            photoUrl: z.url().optional(),
             url: z.url(),
           }),
         )

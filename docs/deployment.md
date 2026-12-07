@@ -1,5 +1,7 @@
 # Deploy Jobsy on Cloudflare
 
+Start with the short, ordered checklist in [`deployment.empty`](../deployment.empty). It deliberately puts URL-dependent setup (Turnstile, Access, and Web Analytics) after the first deployment.
+
 This guide covers the public job board, visitor feedback, and the private admin workspace. No private sources or production credentials are included in the repository.
 
 ## Prepare local data
@@ -79,3 +81,9 @@ Overview, company review, scan warnings, visitor issues, feature requests, analy
 Company editing and logo uploads are read-only placeholders. Traffic dashboard import, report resolution states, and feature-request prioritization are not connected. Company suggestions on `/submit` are currently an acknowledgement flow, not a durable review queue.
 
 Failed login counters are stored in D1. Old expired counters can be cleaned periodically with `DELETE FROM admin_login_limits WHERE expires_at < <current Unix milliseconds>`. Do not delete active counters during an incident.
+
+## Verify social previews
+
+Job pages expose a dynamic PNG at `/jobs/[company]/[externalId]/social-image`. The page's Open Graph and Twitter metadata point to this image. The card uses available source metadata and the public domain; absent job details stay omitted.
+
+Share text uses the role and job URL. `NEXT_PUBLIC_SITE_URL` pins the public origin; when absent, job shares and previews detect the request hostname. Configure the public origin for consistent canonical URLs across the entire site. Preview crawlers need public access to both the page and its image. Social platforms cache cards and control when they appear; localhost cannot produce an externally fetched preview.

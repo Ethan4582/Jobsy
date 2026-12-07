@@ -1853,11 +1853,9 @@ dd a {
 .company-info-links { background: transparent; border: 0; padding-top: 0; gap: 10px; }
 .company-info-links [data-slot="button"] { border-radius: 5px; width: 40px; height: 40px; }
 .company-contact-card [data-slot="card-title"] { display: flex; align-items: center; gap: 10px; font-size: 18px; }
-.company-contact-card [data-slot="card-title"] svg { width: 18px; height: 18px; }
 .company-contact-card li + li { margin-top: 16px; }
 .company-contact-card li a { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
 .company-contact-card li a span { display: block; margin-top: 3px; color: var(--color-muted); font-size: 13px; }
-.company-contact-card li svg { width: 20px; height: 20px; flex-shrink: 0; }
 .contact-empty { color: var(--color-muted); font-size: 14px; }
 .job-apply-card { padding-block: 28px; gap: 26px; border-radius: 6px; border: 1px solid var(--color-rule-strong); box-shadow: none; --tw-ring-shadow: 0 0 #0000; }
 .job-apply-card > [data-slot="card-header"], .job-apply-card > [data-slot="card-content"] { padding-inline: 28px; }
@@ -2022,7 +2020,6 @@ dd a {
 .company-info-links [data-slot="button"] { width: 34px; min-height: 34px; height: 34px; padding: 7px; border: 0; }
 .company-info-footer { gap: 12px; }
 .company-contact-card { padding-block: 18px; gap: 16px; }
-.company-contact-card .contact-view-icon { color: #397ba5; width: 18px; height: 18px; }
 .similar-jobs-card li { display: flex; align-items: center; gap: 6px; }
 .similar-jobs-card li > a { flex: 1; min-width: 0; }
 @media (max-width: 767px) {
@@ -2055,7 +2052,6 @@ dd a {
 .company-link-list a > span { min-width: 0; }
 .company-link-list strong { display: block; font-size: 13px; font-weight: 600; }
 .company-link-list a > span > span { display: block; font-size: 12px; line-height: 1.5; margin-top: 3px; color: var(--color-muted); overflow-wrap: anywhere; }
-.company-contact-card .contact-linkedin-icon { width: 22px; height: 22px; color: #0a66c2; flex-shrink: 0; }
 @media (max-width: 767px) {
   .directory-results > .results-bar { position: sticky; top: 0; }
   .job-card-action { align-items: start; }
@@ -2093,9 +2089,6 @@ dd a {
   .hero-location { border-top: 1px solid #edf0f3; padding-top: 4px; }
 }
 .company-contact-card li > a > div { flex: 1; min-width: 0; }
-.contact-photo .company-mark { width: 38px !important; height: 38px !important; border-radius: 50% !important; }
-.contact-photo [data-slot="avatar-image"] { object-fit: cover; padding: 0; border-radius: 50%; }
-.contact-photo [data-slot="avatar-fallback"] { border-radius: 50%; }
 
 /* Company directory and contact cards share a compact, aligned rhythm. */
 .company-row { padding: 16px 20px; gap: 18px; border-radius: 6px; }
@@ -2115,16 +2108,12 @@ dd a {
 .company-contact-card li:last-child > a { padding-bottom: 0; }
 .company-contact-card li > a > div { flex: 1; min-width: 0; }
 .company-contact-card li strong { font-size: 15px; line-height: 1.4; overflow-wrap: anywhere; }
-.company-contact-card .contact-linkedin-icon { width: 18px; height: 18px; margin-left: auto; }
-.contact-portrait { width: 64px; height: 64px; flex-shrink: 0; object-fit: cover; border-radius: 8px; }
-.contact-portrait[hidden] { display: none; }
 @media (max-width: 640px) {
   .company-row { grid-template-columns: 44px minmax(0, 1fr); padding: 16px; gap: 12px; }
   .company-row .company-mark { width: 44px !important; height: 44px !important; }
   .company-row-action[data-slot="button"] { grid-column: 2; justify-self: start; min-height: 38px; }
   .company-row-body p { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
   .company-row-meta { gap: 6px 10px; }
-  .contact-portrait { width: 56px; height: 56px; }
 }
 
 /* Icon-only company links and readable descriptions in narrower result columns. */
@@ -2235,16 +2224,12 @@ dd a {
 .not-found-page h1 { font: 550 clamp(24px, 4vw, 36px)/1.25 var(--font-display); letter-spacing: -.03em; margin-top: 14px; }
 .not-found-page > p:not(.eyebrow) { color: var(--color-muted); max-width: 48ch; font-size: 15px; line-height: 1.7; margin-top: 16px; }
 .not-found-page > [data-slot="button"] { margin-top: 28px; min-height: 42px; padding-inline: 20px; font-size: 14px; }
-.admin-login .admin-setup-note { padding: 14px; margin-bottom: 24px; border: 1px solid var(--border); border-radius: 5px; font-size: 12px; line-height: 1.7; color: var(--color-muted); }
 @keyframes not-found-settle { 0%, 100% { transform: translateY(0) rotate(0); } 50% { transform: translateY(-7px) rotate(-5deg); } }
 @media (prefers-reduced-motion: reduce) { .not-found-zero { animation: none; } }
 .admin-session-status { padding: 4px 12px; font-size: 11px; color: var(--color-muted); }
 
 /* Contact portraits and company rows follow the job card's compact hierarchy. */
-.company-contact-card li > a[data-has-photo="true"] { gap: 16px; padding-block: 18px; }
-.company-contact-card .contact-person .contact-portrait { width: 76px; height: 76px; border-radius: 10px; }
 .company-contact-card .contact-person strong { font-size: 16px; line-height: 1.4; }
-.company-contact-card .contact-profile-label { margin-top: 5px; font-size: 13px; color: var(--color-muted); }
 .company-row { grid-template-columns: 64px minmax(0, 1fr) auto; padding: 18px 24px; gap: 20px; border-radius: 4px; }
 .company-row .company-mark { width: 64px !important; height: 64px !important; }
 .company-row-heading { display: flex; align-items: baseline; flex-wrap: wrap; gap: 0 7px; }
@@ -2259,7 +2244,6 @@ dd a {
   .company-row .company-mark { width: 44px !important; height: 44px !important; }
   .company-row-heading p { display: block; -webkit-line-clamp: unset; flex-basis: 100%; font-size: 13px; margin-top: 2px; }
   .company-row-separator { display: none; }
-  .company-contact-card .contact-person .contact-portrait { width: 64px; height: 64px; }
 }
 
 .company-row, .company-row:hover { border-color: var(--border); transform: none; box-shadow: none; transition: none; }
@@ -2337,3 +2321,10 @@ dd a {
   .social-share-links a { width: 40px; height: 44px; }
 }
 .admin-deploy-steps { list-style: decimal; padding-left: 20px; font-size: 13px; line-height: 1.8; color: var(--color-muted); }
+.social-share-links { gap: 0; }
+.social-share-links a { width: 30px; height: 36px; }
+.social-share-links svg { width: 19px; height: 19px; }
+@media (max-width: 767px) {
+  .social-share-links { gap: 0; }
+  .social-share-links a { width: 36px; height: 44px; }
+}

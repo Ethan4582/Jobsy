@@ -16,14 +16,14 @@
     {
       "binding": "DB",
       "database_name": "jobsy-db",
-      "database_id": "replace-with-d1-database-id",
+      "database_id": "c7364c6b-fe4b-4984-ae47-7d063d55590a",
       "migrations_dir": "migrations"
     }
   ],
   "r2_buckets": [
     {
       "binding": "LOGOS",
-      "bucket_name": "replace-with-r2-bucket-name"
+      "bucket_name": "jobsy"
     }
   ],
   "observability": {
