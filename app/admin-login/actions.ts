@@ -7,7 +7,7 @@ import { createAdminSession, equalPassword, sessionCookie, sessionLifetime } fro
 
 export async function loginAdmin(_state: string, form: FormData): Promise<string> {
   await requireAdminAccess();
-  if (!adminConfigured()) return "Admin sign-in needs ADMIN_PASSWORD and ADMIN_SESSION_SECRET in .env.local. Restart the development server after setting them.";
+  if (!adminConfigured()) return "Sign-in is temporarily unavailable. Please try again later.";
   try {
     const requestHeaders = await headers();
     const address = process.env.NODE_ENV === "production" ? requestHeaders.get("cf-connecting-ip") : "local";

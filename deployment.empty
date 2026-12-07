@@ -1,0 +1,66 @@
+# Jobsy deployment checklist (fill this in in order)
+
+This is the short version. Complete each phase before moving to the next one.
+
+## 1. Before deployment (no public URL needed)
+
+- [ ] Create a Cloudflare account and install Bun + Wrangler.
+- [ ] Copy `.env.example` to `.env.local` for local work.
+- [ ] Create a D1 database named `jobsy-db`; put its ID in `wrangler.jsonc` and `CLOUDFLARE_D1_DATABASE_ID`.
+- [ ] Create an R2 bucket for logos. Put the **bucket name**, not its `r2.dev` URL, in `wrangler.jsonc`.
+- [ ] Create a Workers API token with only the permissions needed for this project.
+- [ ] Set these production secrets with `wrangler secret put`:
+  - `ADMIN_PASSWORD` (16–256 characters)
+  - `ADMIN_SESSION_SECRET` (32+ random characters)
+  - `TURNSTILE_SECRET_KEY` (only after phase 2)
+  - `ADMIN_ACCESS_TEAM_DOMAIN` (only after phase 2)
+  - `ADMIN_ACCESS_AUD` (only after phase 2)
+- [ ] Run migrations: `bun run db:migrate:remote`.
+- [ ] Build once: `bun run typecheck && bun run build`.
+
+## 2. Deploy the first public version
+
+- [ ] Add a custom domain under Workers & Pages → your Worker → Domains & Routes.
+- [ ] Deploy: `bun run deploy`.
+- [ ] Set `NEXT_PUBLIC_SITE_URL` to the real HTTPS URL and redeploy. This drives canonical URLs, the sitemap, and social previews.
+
+## 3. Turnstile (after the URL exists)
+
+- [ ] Open Cloudflare Dashboard → Turnstile → Add site.
+- [ ] Choose **Managed**, add the exact production hostname, and create the widget.
+- [ ] Put the site key in `NEXT_PUBLIC_TURNSTILE_SITE_KEY` and the secret in `TURNSTILE_SECRET_KEY`.
+- [ ] Redeploy and submit one issue and one feature request.
+
+Turnstile is an invisible CAPTCHA replacement. Example: a bot submits 10,000 fake “Raise an issue” requests; the browser receives a short challenge token, and our server asks Cloudflare whether that token is valid before storing the request. The secret never reaches the browser. The Managed widget is free with unlimited challenges; it is not a promise that every other Cloudflare product is free.
+
+## 4. Protect the admin (after the URL exists)
+
+- [ ] Zero Trust → Access → Applications → Add self-hosted application.
+- [ ] Protect `/admin*` and `/admin-login` on the production hostname.
+- [ ] Add only your own email/identity; do not add “Everyone”. Enable MFA.
+- [ ] Copy the team domain and application AUD into the two `ADMIN_ACCESS_*` secrets.
+- [ ] Add a WAF/rate-limit rule for `/admin*` and feedback POST routes where available.
+- [ ] Redeploy, then verify an unauthorised browser is blocked and your signed-in browser can reach `/admin` without repeatedly entering the password.
+
+## 5. Optional analytics (after the URL exists)
+
+- [ ] Cloudflare Dashboard → Web Analytics → Add a site.
+- [ ] Enter the production URL and copy the beacon token.
+- [ ] Set `NEXT_PUBLIC_CLOUDFLARE_WEB_ANALYTICS_TOKEN` and redeploy.
+
+This is intentionally last: Web Analytics cannot measure a site that has not been deployed. It is free and privacy-first; view reports in the Cloudflare dashboard. The Jobsy admin analytics page is only a setup/status screen.
+
+## Free-tier quick reference
+
+| Service | Free allowance / cost | Needed? |
+| --- | --- | --- |
+| Turnstile Managed | Free, unlimited challenges | Yes for production feedback |
+| Web Analytics | Free privacy-first analytics | Optional |
+| Workers | Free plan includes a daily request allowance; paid usage begins after the plan limit | Yes |
+| D1 | Free daily read/write quotas and storage allowance; check the dashboard for current quotas | Yes |
+| R2 | 10 GB storage, 1M Class A operations, 10M Class B operations/month; no egress charge | Only for hosted logos |
+| Workers AI / external LLM | Not required to deploy the public app | Optional |
+
+Cloudflare can change quotas and billing. Set a billing alert before launch and verify current limits in **Billing → Usage**. Do not put secrets in Git, `.env.example`, or `wrangler.jsonc`.
+
+For the full explanation and troubleshooting notes, read `docs/deployment.md`.
