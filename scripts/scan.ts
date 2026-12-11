@@ -13,7 +13,7 @@ const companySchema = z.object({
   websiteUrl: z.union([z.literal(""), z.url()]),
   linkedinUrl: z.union([z.literal(""), z.url()]),
   provider: z
-    .enum(["ashby", "greenhouse", "lever", "keka", "gem", "external"])
+    .enum(["ashby", "greenhouse", "lever", "keka", "gem", "rippling", "external"])
     .optional(),
   profile: z
     .object({

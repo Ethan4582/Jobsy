@@ -1,5 +1,5 @@
 export type Provider =
-  "ashby" | "greenhouse" | "lever" | "keka" | "gem" | "external";
+  "ashby" | "greenhouse" | "lever" | "keka" | "gem" | "rippling" | "external";
 
 export type JobStatus = "open" | "closed";
 

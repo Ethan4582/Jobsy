@@ -18,14 +18,14 @@ const RESOURCES = [
 ];
 
 export function SiteFooter() {
+  const linkedin = process.env.NEXT_PUBLIC_CREATOR_LINKEDIN_URL || "https://www.linkedin.com/in/ashirwad08singh/";
   const github = process.env.NEXT_PUBLIC_CREATOR_GITHUB_URL || "https://github.com/Ethan4582/Jobsy";
-  const linkedin = process.env.NEXT_PUBLIC_CREATOR_LINKEDIN_URL;
   const twitter = process.env.NEXT_PUBLIC_CREATOR_TWITTER_URL || "https://x.com/ashirwadsingh_";
   const connect = [
     { href: github, label: "GitHub", Icon: GitHubMark },
-    linkedin ? { href: linkedin, label: "LinkedIn", Icon: LinkedInMark } : null,
+    { href: linkedin, label: "LinkedIn", Icon: LinkedInMark },
     { href: twitter, label: "Twitter", Icon: XMark },
-  ].filter((item): item is { href: string; label: string; Icon: typeof GitHubMark } => Boolean(item));
+  ];
 
   return (
     <footer className="site-footer">
