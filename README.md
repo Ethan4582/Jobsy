@@ -8,6 +8,8 @@
 
 Every role on Jobsy comes from a company's own career page. No reposts, no recruiters in between, no account to create.
 
+[Browse the live job board](https://jobsy.aash7.xyz/)
+
 <br />
 
 <picture>
