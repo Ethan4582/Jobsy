@@ -25,6 +25,8 @@ The application verifies Access JWT signatures and audience before showing produ
 
 ## Set configuration
 
+For Cloudflare Git builds, set the build command to `bun run build` and the deploy command to `npx wrangler deploy`. The build command runs OpenNext, which writes the compiled config and Worker bundle that Wrangler deploys. A plain `next build` does not create those files.
+
 Public values prefixed with `NEXT_PUBLIC_` must be present at build time. Worker secrets must also exist at runtime. Use `.env.local` for local commands; use `bunx wrangler secret put NAME` for production secrets. Do not paste secret values into source files or commit `.env.local`.
 
 | Variable | Purpose |
