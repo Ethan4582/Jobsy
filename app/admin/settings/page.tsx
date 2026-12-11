@@ -20,7 +20,7 @@ export default async function AdminSettingsPage() {
           <ol className="adm-steps" style={{ marginTop: 16 }}>
             <li>Create D1, R2, Turnstile, and the Cloudflare Access application.</li>
             <li>Fill the environment variables and replace the Wrangler resource placeholders.</li>
-            <li>Apply every D1 migration, including <code>0007_admin_workflows.sql</code> for inbox triage.</li>
+            <li>Apply every D1 migration, including <code>0007_admin_workflows.sql</code> for inbox triage and <code>0008_scan_runs.sql</code> for the footer&rsquo;s latest-scan figures.</li>
             <li>Scan your private sources into D1. Admin edits are re-applied after each sync.</li>
             <li>Build and deploy the Worker, then verify admin access, feedback forms, job links, and the sitemap.</li>
           </ol>

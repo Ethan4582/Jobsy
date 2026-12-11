@@ -1,7 +1,7 @@
 import { matchesFilter, selectedValues } from "@/lib/jobs/filters";
 import { getCloudflareContext } from "@opennextjs/cloudflare";
 import { diversifyRecentJobs } from "@/lib/jobs/diversify";
-import type { CompanyRecord, JobQuery, JobQueryResult, JobSnapshot, NormalizedJob } from "@/lib/jobs/types";
+import type { CompanyRecord, JobQuery, JobQueryResult, JobSnapshot, NormalizedJob, ScanRunSummary } from "@/lib/jobs/types";
 import { applyOverrides } from "@/lib/jobs/overrides";
 import { readLocalOverrides } from "@/lib/admin/store";
 
@@ -475,6 +475,18 @@ export interface FooterData {
   companies: Array<{ slug: string; name: string; openRoleCount: number }>;
   /** Categories and companies with roles first seen in the last three days. */
   fresh: string[];
+  /** What the most recent completed scan found. */
+  lastScan: LatestScan | null;
+}
+
+export interface LatestScan {
+  finishedAt: string;
+  newJobs: number;
+  newCompanies: number;
+  /** Minutes since the scan finished, measured when the page rendered. */
+  ageMinutes: number;
+  /** "record" comes from the scan log; "estimate" is derived from first-seen times before the first logged scan. */
+  source: "record" | "estimate";
 }
 
 export interface SiteChrome {
@@ -484,13 +496,113 @@ export interface SiteChrome {
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
+/** The raw reads behind the header menus and footer, kept between requests. */
+interface ChromeSource {
+  rows: FacetJobRow[];
+  companyNames: Map<string, string>;
+  lastScannedAt: string;
+  scanRun: ScanRunSummary | null;
+}
+
+/** Ask D1 whether anything changed at most once a minute per worker instance. */
+const CHROME_CHECK_MS = 60_000;
+/** Rebuild at least this often, so changes the version probe cannot see still land. */
+const CHROME_MAX_AGE_MS = 15 * 60_000;
+let chromeCache: { version: string; source: ChromeSource; builtAt: number; checkedAt: number } | null = null;
+
+/** Drops the cached menu and footer data, e.g. after an admin edit. */
+export function forgetSiteChrome() {
+  chromeCache = null;
+}
+
+/** The newest `scan_runs` row: one primary-key lookup. */
+async function getLatestScanRun(): Promise<ScanRunSummary | null> {
+  const db = await getD1();
+  if (!db) return (await getLocalSnapshot()).lastScan ?? null;
+  const row = await db
+    .prepare("SELECT finished_at, new_jobs, new_companies, closed_jobs, reopened_jobs, companies_scanned, failed_companies FROM scan_runs ORDER BY id DESC LIMIT 1")
+    .first<{ finished_at: string; new_jobs: number; new_companies: number; closed_jobs: number; reopened_jobs: number; companies_scanned: number; failed_companies: number }>();
+  return row
+    ? { finishedAt: row.finished_at, newJobs: row.new_jobs, newCompanies: row.new_companies, closedJobs: row.closed_jobs, reopenedJobs: row.reopened_jobs, companiesScanned: row.companies_scanned, failedCompanies: row.failed_companies }
+    : null;
+}
+
+async function loadChromeSource(): Promise<ChromeSource> {
+  const [rows, companies, lastScannedAt, scanRun] = await Promise.all([
+    getOpenJobFacetRows(),
+    getCompanies(),
+    getSnapshotGeneratedAt().catch(() => ""),
+    getLatestScanRun().catch(() => null),
+  ]);
+  return { rows, companyNames: new Map(companies.map((company) => [company.slug, company.name])), lastScannedAt, scanRun };
+}
+
+/** How long one scan run can take; jobs first seen within it count as found by that scan. */
+const SCAN_WINDOW_MS = 60 * 60 * 1000;
+
+/**
+ * Before the scanner has logged a run, estimate the latest scan's finds from
+ * open roles first seen in the hour before it finished. No extra reads.
+ */
+function estimateLatestScan(rows: FacetJobRow[], lastScannedAt: string): LatestScan | null {
+  const finished = Date.parse(lastScannedAt);
+  if (!Number.isFinite(finished)) return null;
+  const firstSeenByCompany = new Map<string, number>();
+  let newJobs = 0;
+  for (const row of rows) {
+    const seen = Date.parse(row.firstSeenAt);
+    if (finished - seen <= SCAN_WINDOW_MS && seen <= finished + 60_000) newJobs++;
+    firstSeenByCompany.set(row.companySlug, Math.min(seen, firstSeenByCompany.get(row.companySlug) ?? Infinity));
+  }
+  const newCompanies = [...firstSeenByCompany.values()].filter((seen) => finished - seen <= SCAN_WINDOW_MS).length;
+  return { finishedAt: lastScannedAt, newJobs, newCompanies, ageMinutes: 0, source: "estimate" };
+}
+
+/**
+ * A one-row probe that changes whenever a scan finishes or an admin edits
+ * content. Both columns are indexed, so each MAX reads a single index entry.
+ */
+async function chromeVersion(db: D1Database): Promise<string> {
+  const row = await db
+    .prepare("SELECT (SELECT MAX(last_scanned_at) FROM companies) AS scanned, (SELECT MAX(updated_at) FROM content_overrides) AS edited")
+    .first<{ scanned: string | null; edited: string | null }>();
+  return `${row?.scanned || ""}|${row?.edited || ""}`;
+}
+
+/**
+ * Every page renders the menus and footer, so their reads are cached in the
+ * worker instance and rebuilt only when the data version moves. Only settled
+ * plain data is shared between requests; Workers forbid sharing in-flight I/O.
+ */
+async function getChromeSource(): Promise<ChromeSource> {
+  const db = await getD1();
+  if (!db) return loadChromeSource();
+  const now = Date.now();
+  const cached = chromeCache;
+  if (cached && now - cached.checkedAt < CHROME_CHECK_MS) return cached.source;
+  const version = await chromeVersion(db).catch(() => "");
+  if (cached && version && version === cached.version && now - cached.builtAt < CHROME_MAX_AGE_MS) {
+    cached.checkedAt = now;
+    return cached.source;
+  }
+  const source = await loadChromeSource();
+  chromeCache = { version, source, builtAt: now, checkedAt: now };
+  return source;
+}
+
+function withAge(scan: LatestScan | null, now: number): LatestScan | null {
+  const finished = scan ? Date.parse(scan.finishedAt) : Number.NaN;
+  return scan && Number.isFinite(finished) ? { ...scan, ageMinutes: Math.max(0, Math.round((now - finished) / 60000)) } : null;
+}
+
 /** One pass over open roles feeds both the header menus and the footer. */
 export async function getSiteChrome(): Promise<SiteChrome> {
-  const [rows, companies, lastScannedAt] = await Promise.all([getOpenJobFacetRows(), getCompanies(), getSnapshotGeneratedAt().catch(() => "")]);
+  const { rows, companyNames, lastScannedAt, scanRun } = await getChromeSource();
   const now = Date.now();
   const since = (days: number) => rows.filter((row) => now - Date.parse(row.firstSeenAt) < days * DAY_MS);
   const recent = since(3);
-  const hiring = companies.filter((company) => company.openRoleCount > 0);
+  // Rank by live open roles rather than the stored count, which only moves on a scan.
+  const hiring = tally(rows, "companySlug").filter((row) => companyNames.has(row.value));
   return {
     nav: navFacetsFrom(rows),
     footer: {
@@ -503,8 +615,14 @@ export async function getSiteChrome(): Promise<SiteChrome> {
       categories: tally(rows, "roleCategory").slice(0, 8),
       countries: tally(rows, "country", ["Unspecified"]).slice(0, 8),
       workplaces: tally(rows, "locationType", ["Unknown"]),
-      companies: hiring.slice(0, 8).map(({ slug, name, openRoleCount }) => ({ slug, name, openRoleCount })),
+      companies: hiring.slice(0, 8).map(({ value, count }) => ({ slug: value, name: companyNames.get(value) || value, openRoleCount: count })),
       fresh: [...new Set([...recent.map((row) => row.roleCategory), ...recent.map((row) => row.companySlug)])],
+      lastScan: withAge(
+        scanRun
+          ? { finishedAt: scanRun.finishedAt, newJobs: scanRun.newJobs, newCompanies: scanRun.newCompanies, ageMinutes: 0, source: "record" }
+          : estimateLatestScan(rows, lastScannedAt),
+        now,
+      ),
     },
   };
 }

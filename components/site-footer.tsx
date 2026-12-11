@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { GitHubMark, LinkedInMark, XMark } from "@/components/brand-icons";
 import { FooterScene } from "@/components/footer-scene";
+import { ScoutPicker } from "@/components/footer-scout-picker";
 import { JobsyWordmark } from "@/components/jobsy-mark";
 import { companyPath } from "@/lib/jobs/presentation";
 import type { FooterData } from "@/lib/jobs/repository";
@@ -75,17 +76,14 @@ export function SiteFooter({ data }: { data: FooterData }) {
     { href: "/companies", label: "All companies" },
   ];
 
-  const status = data.scanAgeMinutes === null
-    ? { tone: "idle", label: "Waiting for the first scan" }
-    : data.scanAgeMinutes < 36 * 60
-      ? { tone: "live", label: "All sources live" }
-      : { tone: "stale", label: "Sources refreshing" };
-  const caption = data.newToday
-    ? `${plural(data.newToday, "new role")} landed today`
-    : data.newThisWeek
-      ? `${plural(data.newThisWeek, "new role")} this week`
-      : "Fresh roles, straight from the source";
-  const detail = `${plural(data.openRoles, "open role")} · ${plural(data.hiringCompanies, "company", "companies")} hiring · scanned ${relative(data.scanAgeMinutes)}`;
+  const tone = data.scanAgeMinutes === null ? "idle" : data.scanAgeMinutes < 36 * 60 ? "live" : "stale";
+  const scan = data.lastScan;
+  const caption = scan
+    ? `${scan.newJobs ? plural(scan.newJobs, "new job") : "No new jobs"}${scan.newCompanies ? ` and ${plural(scan.newCompanies, "new company", "new companies")}` : ""} in the latest scan`
+    : "Fresh roles, straight from the source";
+  const stamp = scan
+    ? { dateTime: scan.finishedAt, label: `Scanned ${relative(scan.ageMinutes)} · ${new Date(scan.finishedAt).toLocaleString("en", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone: "UTC" })} UTC` }
+    : { dateTime: "", label: "Waiting for the first scan" };
 
   return (
     <footer className="site-footer">
@@ -94,9 +92,16 @@ export function SiteFooter({ data }: { data: FooterData }) {
           <Link href="/" className="brand" aria-label="Jobsy home"><JobsyWordmark size={30} /></Link>
           <p>Real jobs, straight from company career pages. Free, no signup.</p>
           <Link href="/jobs" className="footer-live">
-            <span className="footer-dot" data-tone={status.tone} aria-hidden="true" />
-            <strong className="mono">{data.openRoles.toLocaleString("en")}</strong> open roles right now
+            <span className="footer-dot" data-tone={tone} aria-hidden="true" />
+            <strong className="mono">{data.openRoles.toLocaleString("en")}</strong> open roles
           </Link>
+          <div className="footer-follow">
+            <span>Follow us</span>
+            {socials.map(({ href, label, Icon }) => (
+              <a key={label} href={href} target="_blank" rel="noreferrer" aria-label={label} title={label}><Icon aria-hidden="true" /></a>
+            ))}
+          </div>
+          <ScoutPicker />
         </div>
         <Column title="Jobs" links={jobs} />
         <Column title="Roles" links={roles} />
@@ -105,19 +110,7 @@ export function SiteFooter({ data }: { data: FooterData }) {
         <Column title="Resources" links={RESOURCES} />
       </div>
 
-      <div className="footer-bar page-width">
-        <div className="footer-follow">
-          <span>Follow us</span>
-          {socials.map(({ href, label, Icon }) => (
-            <a key={label} href={href} target="_blank" rel="noreferrer" aria-label={label} title={label}><Icon aria-hidden="true" /></a>
-          ))}
-        </div>
-        <p className="footer-status"><span className="footer-dot" data-tone={status.tone} aria-hidden="true" />{status.label}<span className="footer-muted">· synced {relative(data.scanAgeMinutes)}</span></p>
-        <p className="footer-count"><strong className="mono">{data.openRoles.toLocaleString("en")}</strong> open roles from <strong className="mono">{data.hiringCompanies}</strong> companies</p>
-        <p className="footer-copy">© {new Date().getFullYear()} Jobsy</p>
-      </div>
-
-      <FooterScene caption={caption} detail={detail} />
+      <FooterScene caption={caption} stamp={stamp} />
     </footer>
   );
 }

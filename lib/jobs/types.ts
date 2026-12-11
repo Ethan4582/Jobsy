@@ -138,11 +138,24 @@ export interface ScanResult {
   warning?: string;
 }
 
+/** Totals for one completed scan, stored as a `scan_runs` row and in the local snapshot. */
+export interface ScanRunSummary {
+  finishedAt: string;
+  newJobs: number;
+  newCompanies: number;
+  closedJobs: number;
+  reopenedJobs: number;
+  companiesScanned: number;
+  failedCompanies: number;
+}
+
 export interface JobSnapshot {
   version: 1;
   generatedAt: string;
   companies: CompanyRecord[];
   jobs: NormalizedJob[];
+  /** Totals from the scan that produced this snapshot. */
+  lastScan?: ScanRunSummary;
 }
 
 export type ScanDeltaChange = "new" | "changed" | "reopened" | "closed";

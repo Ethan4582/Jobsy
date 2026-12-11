@@ -11,11 +11,12 @@ import { getSubmissionQueue } from "@/lib/admin/feedback";
 import {
   companyFields, companyFieldValue, diffOverrides, jobFields, jobFieldValue, parseContacts, type OverrideField,
 } from "@/lib/jobs/overrides";
-import { getCompanyBySlug, getJobById } from "@/lib/jobs/repository";
+import { forgetSiteChrome, getCompanyBySlug, getJobById } from "@/lib/jobs/repository";
 
 export type EditorState = { status: "idle" | "saved" | "unchanged" | "error"; message: string; field?: string };
 
 function refresh() {
+  forgetSiteChrome();
   revalidatePath("/", "layout");
 }
 

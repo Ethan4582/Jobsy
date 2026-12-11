@@ -6,6 +6,7 @@ import { scanCompany } from "@/lib/jobs/providers";
 import { extractCompanyMetadata } from "@/lib/jobs/company-metadata";
 import type { CompanySource, JobSnapshot, ScanResult } from "@/lib/jobs/types";
 import { overrideReapplySql } from "@/lib/jobs/overrides";
+import { scanRunSql, summarizeScan } from "@/lib/jobs/scan-summary";
 
 const companySchema = z.object({
   name: z.string().min(1),
@@ -186,6 +187,7 @@ function buildD1Sql(snapshot: JobSnapshot): string {
   }
   // Admin edits (content_overrides) win over freshly scanned values.
   statements.push(...overrideReapplySql());
+  if (snapshot.lastScan) statements.push(scanRunSql(snapshot.lastScan));
   statements.push(
     "DELETE FROM jobs WHERE status = 'closed' AND closed_at < datetime('now', '-30 days');",
   );
@@ -336,6 +338,12 @@ async function main(): Promise<void> {
   console.log(
     `Changes: ${JSON.stringify(counts)}; failed companies: ${failures.length}`,
   );
+  snapshot.lastScan = summarizeScan(previous, snapshot, now, {
+    closed: counts.closed,
+    reopened: counts.reopened,
+    scanned: companies.length,
+    failed: failures.length,
+  });
   await Bun.write(
     "data/jobs.local.json.tmp",
     `${JSON.stringify(snapshot, null, 2)}\n`,

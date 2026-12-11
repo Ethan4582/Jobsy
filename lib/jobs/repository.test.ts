@@ -80,3 +80,82 @@ it("recomputes facet counts against other groups without limiting them to the cu
   const empty = await getJobFacets({ company: "missing", country: ["India"] });
   expect(empty.countries).toEqual([{ value: "India", count: 0 }]);
 });
+
+describe("site chrome", () => {
+  const open = (id: string, companySlug: string, status: "open" | "closed" = "open") => ({ ...jobs[0], id, companySlug, status }) as NormalizedJob;
+
+  it("ranks footer companies by live open roles, not the stored count", async () => {
+    const { getSiteChrome } = await import("./repository");
+    readFile.mockResolvedValue(JSON.stringify({
+      version: 1,
+      generatedAt: "2026-12-06",
+      companies: [
+        { slug: "alpha", name: "Alpha", openRoleCount: 40 },
+        { slug: "beta", name: "Beta", openRoleCount: 1 },
+        { slug: "gamma", name: "Gamma", openRoleCount: 9 },
+      ],
+      jobs: [open("a1", "alpha"), open("a2", "alpha", "closed"), open("b1", "beta"), open("b2", "beta"), open("b3", "beta"), open("g1", "gamma"), open("g2", "gamma"), open("x1", "unlisted")],
+    }));
+    const { footer } = await getSiteChrome();
+    expect(footer.companies.map(({ slug, openRoleCount }) => [slug, openRoleCount])).toEqual([["beta", 3], ["gamma", 2], ["alpha", 1]]);
+    expect(footer.hiringCompanies).toBe(3);
+    expect(footer.openRoles).toBe(7);
+  });
+
+  it("reports the latest scan from the snapshot's scan log", async () => {
+    const { getSiteChrome } = await import("./repository");
+    readFile.mockResolvedValue(JSON.stringify({
+      version: 1, generatedAt: "2026-12-06T10:00:00Z", companies: [{ slug: "large", name: "Large", openRoleCount: 1 }], jobs: [open("l1", "large")],
+      lastScan: { finishedAt: "2026-12-06T10:00:00Z", newJobs: 12, newCompanies: 2, closedJobs: 3, reopenedJobs: 0, companiesScanned: 40, failedCompanies: 1 },
+    }));
+    expect((await getSiteChrome()).footer.lastScan).toMatchObject({ finishedAt: "2026-12-06T10:00:00Z", newJobs: 12, newCompanies: 2, source: "record" });
+  });
+
+  it("reuses cached reads until the data version changes", async () => {
+    const { forgetSiteChrome, getSiteChrome } = await import("./repository");
+    forgetSiteChrome();
+    vi.stubEnv("NODE_ENV", "production");
+    vi.useFakeTimers({ now: new Date("2026-12-11T10:00:00Z") });
+    let version = "2026-12-11T09:00:00Z";
+    const reads: string[] = [];
+    const statement = (sql: string) => ({
+      bind: () => statement(sql),
+      all: async () => {
+        reads.push(sql.startsWith("SELECT * FROM companies") ? "companies" : "jobs");
+        return { results: sql.startsWith("SELECT * FROM companies") ? [{ slug: "alpha", name: "Alpha", open_role_count: 1 }] : [{ company_slug: "alpha", country: "India", role_category: "Backend", location_type: "Remote", employment_type: "Full-time", first_seen_at: "2026-12-11T08:00:00Z" }] };
+      },
+      first: async () => {
+        if (sql.includes("FROM scan_runs")) {
+          reads.push("scan-run");
+          return { finished_at: version, new_jobs: 4, new_companies: 1, closed_jobs: 0, reopened_jobs: 0, companies_scanned: 2, failed_companies: 0 };
+        }
+        reads.push(sql.includes("AS scanned") ? "version" : "scan-time");
+        return sql.includes("AS scanned") ? { scanned: version, edited: null } : { generated_at: version };
+      },
+    });
+    context.mockResolvedValue({ env: { DB: { prepare: statement } } });
+    try {
+      await getSiteChrome();
+      expect(reads.filter((read) => read !== "version").sort()).toEqual(["companies", "jobs", "scan-run", "scan-time"]);
+      reads.length = 0;
+
+      await getSiteChrome();
+      expect(reads).toEqual([]);
+
+      vi.advanceTimersByTime(61_000);
+      await getSiteChrome();
+      expect(reads).toEqual(["version"]);
+      reads.length = 0;
+
+      version = "2026-12-11T10:01:00Z";
+      vi.advanceTimersByTime(61_000);
+      const { footer } = await getSiteChrome();
+      expect(reads.sort()).toEqual(["companies", "jobs", "scan-run", "scan-time", "version"]);
+      expect(footer.lastScannedAt).toBe(version);
+      expect(footer.lastScan).toMatchObject({ finishedAt: version, newJobs: 4, newCompanies: 1, source: "record" });
+    } finally {
+      vi.useRealTimers();
+      forgetSiteChrome();
+    }
+  });
+});

@@ -5,7 +5,7 @@ import { getSiteChrome, type SiteChrome } from "@/lib/jobs/repository";
 
 const emptyChrome: SiteChrome = {
   nav: { countries: [], categories: [] },
-  footer: { openRoles: 0, hiringCompanies: 0, newToday: 0, newThisWeek: 0, lastScannedAt: "", scanAgeMinutes: null, categories: [], countries: [], workplaces: [], companies: [], fresh: [] },
+  footer: { openRoles: 0, hiringCompanies: 0, newToday: 0, newThisWeek: 0, lastScannedAt: "", scanAgeMinutes: null, categories: [], countries: [], workplaces: [], companies: [], fresh: [], lastScan: null },
 };
 
 export async function PageShell({ children }: { children: React.ReactNode }) {

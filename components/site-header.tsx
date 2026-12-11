@@ -155,10 +155,9 @@ export function SiteHeader({ navFacets }: { navFacets: NavFacets }) {
               <BookmarkIcon aria-hidden="true" />
             </Link>
             <a href={twitter} target="_blank" rel="noreferrer" className="header-icon" aria-label="Jobsy on X" title="Jobsy on X">
-              <XMark aria-hidden="true" />
+              <XMark className="header-x" aria-hidden="true" />
             </a>
             <ThemeToggle className="header-icon" />
-            <span className="header-divider" aria-hidden="true" />
             <Button className="header-cta" render={<Link href="/submit" aria-label="Help us grow: suggest a company" title="Suggest a company" />}>Help us grow</Button>
             <div className="mobile-nav">
               <Sheet>

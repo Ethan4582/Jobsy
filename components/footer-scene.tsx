@@ -1,195 +1,380 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { SCOUT_EVENT, ScoutFigure, STRIDE_SECONDS, type Scout, type ScoutKind, type ScoutTimeline } from "@/components/footer-character";
+import { createMeadow, groundY, meadowPath, SCENE_CX, SCENE_H, SCENE_W, seeded } from "@/components/footer-grass";
+import { Town } from "@/components/footer-town";
 
 /**
- * Animated landscape at the foot of every page: a commuter with a briefcase
- * walks over the hills toward a small town whose office windows switch on as
- * roles open. Day in light mode, night in dark mode. Motion pauses off-screen
- * and stays still for visitors who prefer reduced motion.
+ * The landscape at the foot of every page. Job scouts drop into a wind-blown
+ * meadow, walk a few steps and raise binoculars toward a distant town while a
+ * three-line pitch plays above them. One scout arrives when the scene first
+ * comes into view; the picker in the footer sends more on larger screens.
+ * Motion pauses off-screen and stays still for visitors who prefer reduced motion.
  */
 
-const HILL_FRONT = "M0 262 C 200 244, 420 246, 640 260 S 1040 284, 1240 268 S 1400 252, 1440 256";
-const WALK_PATH = "M-90 270 L0 262 C 200 244, 420 246, 640 260 S 1040 284, 1240 268 S 1400 252, 1440 256 L1560 262";
+const SIGN_X = SCENE_CX;
+const SIGN_Y = groundY(SIGN_X) + 2.5;
+const TREE_X = SCENE_CX + 500;
+const TREE_Y = groundY(TREE_X) + 8;
+const fixed = (value: number) => Number(value.toFixed(2));
+/** Per-element timing travels through custom properties so the opt-in motion rules can use it. */
+const timing = (delay: number, duration?: number) => ({ "--delay": `${delay}s`, ...(duration ? { "--duration": `${duration}s` } : {}) }) as CSSProperties;
 
-const BUILDINGS = [
-  { x: 902, w: 34, top: 152 },
-  { x: 940, w: 24, top: 126 },
-  { x: 968, w: 42, top: 162 },
-  { x: 1014, w: 22, top: 140 },
-  { x: 1040, w: 36, top: 168 },
-  { x: 1080, w: 26, top: 178 },
+/** Problem, answer, action. Rotated so repeat visits read differently. */
+const PITCHES: Array<[string, string, string]> = [
+  ["Same jobs, everywhere.", "Fresh jobs, discovered early.", "Apply directly. No middlemen."],
+  ["Job boards recycle old posts.", "We read company career pages.", "Apply where the team hires."],
+  ["Reposts bury real openings.", "Every role here is live.", "Go straight to the source."],
+  ["Great roles go fast.", "Jobsy flags what's new.", "Apply before the rush."],
+  ["Stale listings waste your time.", "Closed roles drop off.", "Spend time on real openings."],
+  ["Too many tabs, too few leads.", "One feed from real career pages.", "No sign-up. Just apply."],
+  ["Middlemen slow you down.", "Every link goes to the official post.", "Your application lands directly."],
 ];
 
-/** Deterministic pseudo-random so server and client render identical markup. */
-function seeded(index: number) {
-  const value = Math.sin(index * 12.9898) * 43758.5453;
-  return value - Math.floor(value);
-}
+const STARS = (() => {
+  const rand = seeded(9);
+  return Array.from({ length: 34 }, (_, id) => ({ id, x: fixed(280 + rand() * 1840), y: fixed(24 + rand() * 230), r: fixed(0.6 + rand() * 1.1), delay: fixed(-(rand() * 5)) }));
+})();
 
-const WINDOWS = BUILDINGS.flatMap((building, b) => {
-  const cols = Math.max(2, Math.floor((building.w - 6) / 7));
-  const rows = Math.floor((206 - building.top - 10) / 9);
-  const cells: Array<{ x: number; y: number; delay: number; duration: number; id: string }> = [];
-  for (let r = 0; r < rows; r++) {
-    for (let c = 0; c < cols; c++) {
-      const i = b * 100 + r * 10 + c;
-      if (seeded(i) < 0.5) continue;
-      cells.push({ id: `${b}-${r}-${c}`, x: building.x + 4 + c * 7, y: building.top + 6 + r * 9, delay: -(seeded(i + 7) * 14), duration: 7 + seeded(i + 3) * 9 });
-    }
+/** A tapered limb along a cubic curve, as a filled outline. */
+function taper([x0, y0, c1x, c1y, c2x, c2y, x1, y1, w0, w1]: number[]) {
+  const left: string[] = [];
+  const right: string[] = [];
+  for (let i = 0; i <= 10; i++) {
+    const t = i / 10;
+    const m = 1 - t;
+    const x = m * m * m * x0 + 3 * m * m * t * c1x + 3 * m * t * t * c2x + t * t * t * x1;
+    const y = m * m * m * y0 + 3 * m * m * t * c1y + 3 * m * t * t * c2y + t * t * t * y1;
+    const dx = 3 * m * m * (c1x - x0) + 6 * m * t * (c2x - c1x) + 3 * t * t * (x1 - c2x);
+    const dy = 3 * m * m * (c1y - y0) + 6 * m * t * (c2y - c1y) + 3 * t * t * (y1 - c2y);
+    const length = Math.hypot(dx, dy) || 1;
+    const half = (w0 + (w1 - w0) * t) / 2;
+    left.push(`${fixed(x - (dy / length) * half)} ${fixed(y + (dx / length) * half)}`);
+    right.unshift(`${fixed(x + (dy / length) * half)} ${fixed(y - (dx / length) * half)}`);
   }
-  return cells;
-});
-
-const STARS = Array.from({ length: 22 }, (_, i) => ({ id: i, x: 40 + seeded(i + 200) * 1360, y: 18 + seeded(i + 300) * 120, r: 0.7 + seeded(i + 400) * 1.1, delay: -(seeded(i + 500) * 5) }));
-
-const TUFTS = [96, 232, 388, 520, 812, 948, 1104, 1380];
-
-/** A loose clump of grass blades rooted at (x, y). */
-function tuft(x: number, y: number) {
-  return [[-6, -9, -9], [-3, -12, -4], [0, -15, 1], [3, -11, 5], [6, -8, 9]]
-    .map(([cx, cy, tip]) => `M${x + tip * 0.2} ${y} Q${x + cx} ${y + cy * 0.6} ${x + tip} ${y + cy}`)
-    .join(" ");
+  return `M${left.join(" L")} L${right.join(" L")}Z`;
 }
 
-export function FooterScene({ caption, detail }: { caption: string; detail: string }) {
+// A Monterey cypress: three twisting stems from a flared base, angular limbs
+// rising and fanning out, and flat shelves of foliage at the ends.
+const TRUNK = [
+  taper([-9, 14, -12, -22, -6, -50, -16, -92, 19, 9]),
+  taper([8, 14, 12, -18, 6, -46, 20, -84, 18, 8]),
+  taper([0, 10, 3, -30, -4, -60, 2, -104, 13, 6]),
+];
+/** Rounded knuckles where stems fork and limbs bend, so the joins read as one piece of wood. */
+const KNUCKLES = [[-16, -91, 5], [20, -83, 4.6], [2, -103, 3.6], [-74, -118, 2.8], [-52, -156, 2.6], [-16, -190, 2.2], [28, -196, 2.2], [78, -160, 2.6], [98, -118, 2.7]];
+const BARK = "M-12 12 C-14 -14 -9 -44 -15 -84 M-5 12 C-7 -16 -2 -50 -7 -90 M5 12 C8 -14 4 -42 14 -78 M11 12 C14 -12 10 -40 19 -76 M0 6 C2 -26 -3 -58 1 -98";
+const LIMBS = [
+  [-16, -90, -34, -104, -52, -112, -74, -118, 8, 5], [-74, -118, -96, -124, -116, -128, -138, -134, 5, 2],
+  [-15, -92, -22, -118, -34, -140, -52, -156, 7, 4.5], [-52, -156, -64, -166, -74, -176, -84, -186, 4.5, 2],
+  [2, -102, -2, -130, -10, -160, -16, -190, 6, 4], [-16, -190, -20, -204, -24, -214, -30, -224, 4, 1.8],
+  [2, -102, 10, -134, 18, -166, 28, -196, 6, 4], [28, -196, 34, -212, 40, -224, 48, -236, 4, 1.8],
+  [20, -84, 36, -112, 56, -138, 78, -160, 7, 4.5], [78, -160, 90, -170, 100, -180, 112, -190, 4.5, 2],
+  [20, -82, 44, -96, 70, -108, 98, -118, 7.5, 4.5], [98, -118, 116, -122, 134, -124, 150, -130, 4.5, 2],
+  [-74, -118, -80, -132, -84, -142, -92, -150, 2.6, 1], [98, -118, 104, -132, 112, -142, 124, -150, 2.6, 1],
+  [-52, -156, -42, -170, -36, -180, -34, -196, 2.4, 1], [78, -160, 70, -178, 66, -190, 62, -204, 2.4, 1],
+  [2, -140, 14, -150, 26, -156, 40, -160, 2.4, 1],
+].map(taper);
+
+type Tone = "deep" | "dark" | "mid" | "light" | "hi";
+const TONE_ORDER: Tone[] = ["deep", "dark", "mid", "light", "hi"];
+
+/** A flat foliage shelf built from layered, needle-like clumps lit from above. */
+function foliage(dx: number, up: number, w: number, h: number, seed: number) {
+  const rand = seeded(seed);
+  const cy = -up;
+  const clumps: Array<{ cx: number; cy: number; rx: number; ry: number; tone: Tone }> = [];
+  for (let k = 0; k < 4; k++) {
+    clumps.push({ cx: dx + (k - 1.5) * w * 0.22 + (rand() - 0.5) * 6, cy: cy + h * 0.2, rx: w * (0.16 + rand() * 0.05), ry: h * 0.16, tone: "deep" });
+  }
+  const count = Math.round((w * h) / 40);
+  for (let k = 0; k < count; k++) {
+    const across = rand() * 2 - 1;
+    const depth = rand();
+    const profile = Math.pow(Math.max(0, 1 - across * across), 0.55);
+    const top = cy - h * 0.46 * profile;
+    const bottom = cy + h * 0.28 * profile;
+    const rx = (2.8 + rand() * 4.4) * (0.6 + 0.4 * profile);
+    const tone: Tone = depth < 0.26 ? (rand() < 0.45 ? "hi" : "light") : depth < 0.62 ? "mid" : "dark";
+    clumps.push({ cx: dx + across * w * 0.5, cy: top + depth * (bottom - top), rx, ry: rx * (0.3 + rand() * 0.14), tone });
+  }
+  return clumps
+    .sort((a, b) => TONE_ORDER.indexOf(a.tone) - TONE_ORDER.indexOf(b.tone))
+    .map((clump) => ({ ...clump, cx: fixed(clump.cx), cy: fixed(clump.cy), rx: fixed(clump.rx), ry: fixed(clump.ry) }));
+}
+
+const PADS = [
+  [-140, 138, 84, 20], [-108, 124, 56, 15], [-92, 152, 50, 14],
+  [-84, 190, 96, 24], [-58, 170, 60, 17], [-34, 198, 46, 13],
+  [-30, 228, 100, 26], [-6, 212, 64, 18],
+  [48, 242, 112, 28], [20, 228, 70, 20], [62, 206, 48, 13], [40, 162, 54, 15],
+  [112, 194, 104, 26], [80, 178, 58, 16], [124, 152, 52, 14],
+  [150, 134, 88, 22], [118, 122, 56, 15],
+].map(([dx, up, w, h], index) => ({ id: index, delay: fixed(-index * 0.6), clumps: foliage(dx, up, w, h * 1.25, 40 + index) }));
+
+/** A loose flock of birds: [x, y, scale, wingbeat cycle seconds, delay]. */
+const FLOCK = [
+  [0, 0, 0.95, 1.9, 0],
+  [26, -12, 0.82, 1.75, -0.6],
+  [48, 6, 0.88, 2.05, -1.1],
+  [-22, 14, 0.76, 1.82, -1.4],
+];
+
+const MEADOW = meadowPath(1);
+
+/** Bird drawn flying right with its shoulder at the origin. */
+function Bird({ x, y, scale, beat, delay }: { x: number; y: number; scale: number; beat: number; delay: number }) {
+  return (
+    <g transform={`translate(${x} ${y}) scale(${scale})`}>
+      <g className="sc-bird-drift" style={timing(delay * 3, beat * 4)}>
+        <g className="sc-bird-bob" style={timing(delay, beat)}>
+          <path className="sc-bird-wing sc-bird-wing-far" style={timing(delay, beat)} d="M3 -0.9 C2.4 -3.2 1 -5.6 -0.8 -7.2 L-3 -9.2 C-2.6 -7.4 -1.8 -5.6 -1.2 -4.4 C-0.6 -3 -0.1 -1.6 0.2 -0.5 Z" />
+          <path className="sc-bird-body" d="M7.8 -0.2 L6.3 -0.9 C5.5 -1.9 3.7 -2 2.6 -1.3 C0 -1.2 -3 -0.7 -5.2 -0.3 L-8.4 -1.4 L-7.7 0.3 L-8.3 1.5 L-5 0.8 C-2.6 1.4 1 1.6 3.4 1 C4.7 0.6 5.8 0.2 7.8 -0.2 Z" />
+          <path className="sc-bird-wing" style={timing(delay, beat)} d="M2.2 -0.9 C1.4 -3.8 -0.6 -6.6 -3.2 -8.4 L-6.8 -11 C-5.8 -8.8 -4.4 -6.8 -3.6 -5.4 C-2.8 -3.8 -2 -2 -1.6 -0.5 Z" />
+        </g>
+      </g>
+    </g>
+  );
+}
+
+// Where scouts may stand: clear of the signpost, the town and the tree trunk.
+const KEEP_CLEAR: Array<[number, number]> = [[SIGN_X - 92, SIGN_X - 4], [1286, 1566], [TREE_X - 36, TREE_X + 36]];
+const TOWN_CENTRE = 1428;
+const MAX_SCOUTS = 5;
+const MIN_GAP = 56;
+const blocked = (x: number) => KEEP_CLEAR.some(([from, to]) => x > from && x < to);
+
+/** The scene x-range visible in a stage of this size, less a margin. */
+function visibleRange(width: number, height: number): [number, number] {
+  const scale = Math.max(width / SCENE_W, height / SCENE_H);
+  const offset = (width - SCENE_W * scale) / 2;
+  return [Math.max(40, -offset / scale + 36), Math.min(SCENE_W - 40, (width - offset) / scale - 36)];
+}
+
+function makeTimeline(strides: number): ScoutTimeline {
+  const walkAt = 1.25 + Math.random() * 0.3;
+  const raiseAt = walkAt + strides * STRIDE_SECONDS + 0.5 + Math.random() * 0.3;
+  const searchAt = raiseAt + 0.95;
+  const searchFor = 3.4 + Math.random() * 0.8;
+  const lowerAt = searchAt + searchFor;
+  return { walkAt, strides, raiseAt, searchAt, searchFor, lowerAt, idleAt: lowerAt + 0.95, blink: -Math.random() * 4 };
+}
+
+/** Picks a landing spot and a short walk that stay in view and clear of other scouts. */
+function planScout(id: number, kind: ScoutKind, taken: number[], range: [number, number], first: boolean, still: boolean): Scout | null {
+  for (let attempt = 0; attempt < 40; attempt++) {
+    const target = first ? SIGN_X + 32 + Math.random() * 16 : range[0] + Math.random() * (range[1] - range[0]);
+    const facing = target < TOWN_CENTRE ? 1 : -1;
+    const distance = still ? 0 : first ? 26 + Math.random() * 10 : 30 + Math.random() * 56;
+    const start = target - facing * distance;
+    const inView = (x: number) => x >= range[0] && x <= range[1];
+    if (!inView(target) || !inView(start) || blocked(target) || blocked(start)) continue;
+    if (taken.some((x) => Math.abs(x - target) < MIN_GAP || Math.abs(x - start) < MIN_GAP * 0.6)) continue;
+    const strides = distance ? Math.max(1, Math.round(distance / 22)) : 0;
+    return { id, kind, x: start, y: groundY(start) + 2.5, dx: target - start, dy: groundY(target) - groundY(start), facing, timeline: makeTimeline(strides) };
+  }
+  return null;
+}
+
+export function FooterScene({ caption, stamp }: { caption: string; stamp: { dateTime: string; label: string } }) {
   const root = useRef<HTMLDivElement>(null);
-  const svg = useRef<SVGSVGElement>(null);
+  const stage = useRef<HTMLDivElement>(null);
+  const undergrowth = useRef<HTMLCanvasElement>(null);
+  const blades = useRef<HTMLCanvasElement>(null);
+  const [scouts, setScouts] = useState<Scout[]>([]);
+  const [pitch, setPitch] = useState({ set: 0, step: 0 });
 
   useEffect(() => {
     const element = root.current;
-    const canvas = svg.current;
-    if (!element || !canvas) return;
+    const area = stage.current;
+    if (!element || !area || !undergrowth.current || !blades.current) return;
+    const meadow = createMeadow(undergrowth.current, blades.current);
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
-    let visible = false;
-    const sync = () => {
-      const run = visible && !reduced.matches;
-      element.toggleAttribute("data-paused", !run);
-      if (run) canvas.unpauseAnimations();
-      else canvas.pauseAnimations();
+    const phone = window.matchMedia("(max-width: 640px)");
+    const timers = new Set<ReturnType<typeof setTimeout>>();
+    const later = (ms: number, run: () => void) => {
+      const timer = setTimeout(() => { timers.delete(timer); run(); }, ms);
+      timers.add(timer);
     };
-    const observer = new IntersectionObserver(([entry]) => { visible = entry.isIntersecting; sync(); }, { rootMargin: "120px" });
-    observer.observe(element);
+    let pitchTimers: Array<ReturnType<typeof setTimeout>> = [];
+    let roster: Scout[] = [];
+    let nextId = 1;
+    let nextPitch = 0;
+    let lastSpawn = 0;
+    let arrived = false;
+    let visible = false;
+
+    const publish = (next: Scout[]) => {
+      roster = next;
+      setScouts(next);
+    };
+
+    /** Plays the three-line pitch in step with a scout's binoculars. */
+    const playPitch = (timeline: ScoutTimeline) => {
+      pitchTimers.forEach(clearTimeout);
+      const set = nextPitch;
+      nextPitch = (nextPitch + 1) % PITCHES.length;
+      if (reduced.matches) {
+        setPitch({ set, step: 3 });
+        return;
+      }
+      setPitch((current) => ({ ...current, step: 0 }));
+      pitchTimers = [
+        setTimeout(() => setPitch({ set, step: 0 }), 400),
+        setTimeout(() => setPitch({ set, step: 1 }), timeline.raiseAt * 1000),
+        setTimeout(() => setPitch({ set, step: 2 }), (timeline.searchAt + timeline.searchFor * 0.5) * 1000),
+        setTimeout(() => setPitch({ set, step: 3 }), timeline.lowerAt * 1000),
+      ];
+    };
+
+    const spawn = (kind: ScoutKind, first = false) => {
+      const now = performance.now();
+      if (now - lastSpawn < 350) return;
+      lastSpawn = now;
+      const range = visibleRange(area.clientWidth, area.clientHeight);
+      const still = reduced.matches;
+      let present = roster.filter((scout) => !scout.leaving);
+      let scout = planScout(nextId, kind, present.map((item) => item.x + item.dx), range, first, still);
+      // Make room by retiring the oldest scouts when the meadow is full or crowded.
+      while ((!scout || present.length >= MAX_SCOUTS) && present.length) {
+        const oldest = present[0];
+        present = present.slice(1);
+        roster = roster.map((item) => (item.id === oldest.id ? { ...item, leaving: true } : item));
+        later(650, () => publish(roster.filter((item) => item.id !== oldest.id)));
+        scout ??= planScout(nextId, kind, present.map((item) => item.x + item.dx), range, first, still);
+      }
+      if (!scout) return;
+      nextId++;
+      publish([...roster, scout]);
+      playPitch(scout.timeline);
+    };
+
+    const sync = () => {
+      const run = visible && !reduced.matches && document.visibilityState === "visible";
+      element.toggleAttribute("data-paused", !run);
+      meadow?.setRunning(run);
+    };
+    const resize = new ResizeObserver(() => meadow?.resize(area.clientWidth, area.clientHeight));
+    const view = new IntersectionObserver(([entry]) => {
+      visible = entry.isIntersecting;
+      sync();
+      if (!arrived && entry.intersectionRatio >= 0.35) {
+        arrived = true;
+        spawn(Math.random() < 0.5 ? "her" : "him", true);
+      }
+    }, { rootMargin: "120px", threshold: [0, 0.35] });
+    const theme = new MutationObserver(() => meadow?.redraw());
+    const requested = (event: Event) => {
+      // Phones keep a single scout; the picker is hidden there too.
+      if (phone.matches) return;
+      const kind = (event as CustomEvent<ScoutKind>).detail === "him" ? "him" : "her";
+      arrived = true;
+      spawn(kind);
+      const bottom = area.getBoundingClientRect().bottom;
+      if (bottom > window.innerHeight + 12) window.scrollBy({ top: bottom - window.innerHeight + 24, behavior: reduced.matches ? "auto" : "smooth" });
+    };
+    resize.observe(area);
+    view.observe(element);
+    theme.observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
     reduced.addEventListener("change", sync);
+    document.addEventListener("visibilitychange", sync);
+    window.addEventListener(SCOUT_EVENT, requested);
     sync();
-    return () => { observer.disconnect(); reduced.removeEventListener("change", sync); };
+    return () => {
+      resize.disconnect();
+      view.disconnect();
+      theme.disconnect();
+      reduced.removeEventListener("change", sync);
+      document.removeEventListener("visibilitychange", sync);
+      window.removeEventListener(SCOUT_EVENT, requested);
+      timers.forEach(clearTimeout);
+      pitchTimers.forEach(clearTimeout);
+      meadow?.destroy();
+    };
   }, []);
+
+  const lines = PITCHES[pitch.set];
 
   return (
     <div ref={root} className="footer-scene" data-paused="">
-      <svg ref={svg} viewBox="0 0 1440 300" preserveAspectRatio="xMidYMax slice" role="img" aria-label="A commuter with a briefcase walks over green hills toward a small town where office windows light up.">
-        <defs>
-          <linearGradient id="sc-front" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0" className="sc-front-top" />
-            <stop offset="1" className="sc-front-bottom" />
-          </linearGradient>
-          <radialGradient id="sc-glow">
-            <stop offset="0.25" className="sc-glow-top" />
-            <stop offset="1" className="sc-glow-bottom" />
-          </radialGradient>
-          <pattern id="sc-grass" width="16" height="10" patternUnits="userSpaceOnUse">
-            <path className="sc-blade" d="M2 10 Q3 5 1.5 1 M7 10 Q8 6 9.5 2.5 M12 10 Q11.5 6 13 3" />
-          </pattern>
-          <mask id="sc-moon-mask">
-            <rect x="1290" y="60" width="90" height="90" fill="white" />
-            <circle cx="1342" cy="98" r="20" fill="black" />
-          </mask>
-          <path id="sc-walk" d={WALK_PATH} />
-        </defs>
+      <div ref={stage} className="footer-scene-stage">
+        <svg viewBox={`0 0 ${SCENE_W} ${SCENE_H}`} preserveAspectRatio="xMidYMax slice" role="img" aria-label="Job scouts stand in a breezy meadow beside a JOBS sign, looking through binoculars at a town where office windows light up and a crane is at work.">
+          <defs>
+            <linearGradient id="sc-meadow" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0" className="sc-meadow-top" />
+              <stop offset="1" className="sc-meadow-bottom" />
+            </linearGradient>
+            <mask id="sc-moon-mask">
+              <rect x="1420" y="86" width="64" height="64" fill="white" />
+              <circle cx="1460" cy="112" r="15" fill="black" />
+            </mask>
+          </defs>
 
-        {/* Sky */}
-        <circle className="sc-sun-halo" cx="1332" cy="106" r="54" fill="url(#sc-glow)" />
-        <circle className="sc-sun" cx="1332" cy="106" r="19" />
-        <circle className="sc-moon" cx="1332" cy="106" r="18" mask="url(#sc-moon-mask)" />
-        <g className="sc-stars">
-          {STARS.map((star) => <circle key={star.id} className="sc-star" cx={star.x.toFixed(1)} cy={star.y.toFixed(1)} r={star.r.toFixed(2)} style={{ animationDelay: `${star.delay.toFixed(2)}s` }} />)}
-        </g>
-        <g className="sc-clouds">
-          <g className="sc-cloud" style={{ animationDuration: "150s", animationDelay: "-40s" }}>
-            <ellipse cx="0" cy="64" rx="46" ry="12" /><ellipse cx="22" cy="54" rx="26" ry="14" /><ellipse cx="-18" cy="58" rx="20" ry="10" />
+          {/* Night sky */}
+          <g className="sc-night">
+            {STARS.map((star) => <circle key={star.id} className="sc-star" cx={star.x} cy={star.y} r={star.r} style={timing(star.delay)} />)}
+            <circle className="sc-moon" cx="1452" cy="118" r="16" mask="url(#sc-moon-mask)" />
           </g>
-          <g className="sc-cloud" style={{ animationDuration: "190s", animationDelay: "-120s" }}>
-            <ellipse cx="0" cy="104" rx="36" ry="9" /><ellipse cx="14" cy="96" rx="20" ry="11" />
-          </g>
-          <g className="sc-cloud sc-cloud-far" style={{ animationDuration: "240s", animationDelay: "-10s" }}>
-            <ellipse cx="0" cy="36" rx="30" ry="7" /><ellipse cx="12" cy="30" rx="16" ry="8" />
-          </g>
-        </g>
-        <g className="sc-birds">
-          <g className="sc-bird-flock">
-            <path className="sc-bird" d="M0 0 q5 -5 10 0 q5 -5 10 0" />
-            <path className="sc-bird" d="M18 -12 q4 -4 8 0 q4 -4 8 0" style={{ animationDelay: "-0.3s" }} />
-            <path className="sc-bird" d="M34 4 q3.5 -3.5 7 0 q3.5 -3.5 7 0" style={{ animationDelay: "-0.6s" }} />
-          </g>
-        </g>
-
-        {/* Town on the far ridge */}
-        <g className="sc-town">
-          {BUILDINGS.map((building) => <rect key={building.x} className="sc-building" x={building.x} y={building.top} width={building.w} height={210 - building.top} rx="1.5" />)}
-          <line className="sc-antenna" x1="952" y1="126" x2="952" y2="108" />
-          <circle className="sc-beacon" cx="952" cy="106" r="2.4" />
-          {WINDOWS.map((cell) => <rect key={`off-${cell.id}`} className="sc-window-off" x={cell.x} y={cell.y} width="3.4" height="4.4" rx="0.6" />)}
-          {WINDOWS.map((cell) => <rect key={`on-${cell.id}`} className="sc-window" x={cell.x} y={cell.y} width="3.4" height="4.4" rx="0.6" style={{ animationDelay: `${cell.delay.toFixed(2)}s`, animationDuration: `${cell.duration.toFixed(2)}s` }} />)}
-        </g>
-
-        {/* Hills */}
-        <path className="sc-hill-far" d="M0 214 C 160 196, 320 190, 470 200 S 760 222, 900 206 S 1120 190, 1260 198 S 1400 210, 1440 204 V300 H0Z" />
-        <path className="sc-hill-mid" d="M0 238 C 180 222, 360 216, 540 228 S 860 252, 1040 242 S 1300 224, 1440 232 V300 H0Z" />
-
-        {/* Lone tree */}
-        <g className="sc-tree">
-          <path className="sc-trunk" d="M1238 272 C 1236 240, 1232 214, 1222 182 M1232 226 C 1250 210, 1266 198, 1288 188 M1228 206 C 1210 194, 1196 186, 1176 182 M1226 192 C 1234 176, 1240 164, 1252 150" />
-          <g className="sc-canopy">
-            <ellipse className="sc-leaf-dark" cx="1188" cy="180" rx="36" ry="10" />
-            <ellipse className="sc-leaf-dark" cx="1290" cy="186" rx="40" ry="11" />
-            <ellipse className="sc-leaf-dark" cx="1246" cy="160" rx="44" ry="11" />
-            <ellipse className="sc-leaf" cx="1196" cy="172" rx="30" ry="9" />
-            <ellipse className="sc-leaf" cx="1286" cy="178" rx="32" ry="9" />
-            <ellipse className="sc-leaf" cx="1240" cy="150" rx="38" ry="10" />
-            <ellipse className="sc-leaf" cx="1262" cy="134" rx="26" ry="8" />
-            <ellipse className="sc-leaf-light" cx="1236" cy="142" rx="24" ry="6" />
-            <ellipse className="sc-leaf-light" cx="1280" cy="170" rx="18" ry="5" />
-            <ellipse className="sc-leaf-light" cx="1190" cy="166" rx="14" ry="4" />
-            <ellipse className="sc-leaf-light" cx="1258" cy="127" rx="13" ry="4" />
-          </g>
-        </g>
-
-        {/* Signpost */}
-        <g className="sc-sign">
-          <rect className="sc-wood" x="703" y="236" width="3" height="30" rx="1" />
-          <rect className="sc-wood" x="684" y="226" width="44" height="15" rx="2.5" />
-          <text className="sc-sign-text" x="706" y="236.5" textAnchor="middle">JOBS →</text>
-        </g>
-
-        {/* Front hill and grass */}
-        <path className="sc-hill-front" d={`${HILL_FRONT} V300 H0Z`} fill="url(#sc-front)" />
-        <path className="sc-grass" d={`${HILL_FRONT} V300 H0Z`} fill="url(#sc-grass)" />
-        {TUFTS.map((x, i) => (
-          <path key={x} className="sc-tuft" style={{ animationDelay: `${-i * 0.7}s` }} d={tuft(x, 268 + (i % 3) * 7)} />
-        ))}
-
-        {/* Commuter */}
-        <g className="sc-walker">
-          <animateMotion dur="52s" repeatCount="indefinite" calcMode="linear">
-            <mpath href="#sc-walk" />
-          </animateMotion>
-          <g className="sc-body" transform="translate(0 1) scale(1.3)">
-            <line className="sc-leg sc-leg-back" x1="0" y1="-11" x2="0" y2="0" />
-            <line className="sc-arm sc-arm-back" x1="0" y1="-19" x2="0" y2="-12" />
-            <rect className="sc-torso" x="-3" y="-21" width="6" height="11" rx="2.4" />
-            <line className="sc-leg sc-leg-front" x1="0" y1="-11" x2="0" y2="0" />
-            <g className="sc-arm-front">
-              <line className="sc-arm" x1="0" y1="-19" x2="0.5" y2="-12" />
-              <rect className="sc-case" x="-2.4" y="-12.5" width="6" height="4.6" rx="0.8" />
+          <g className="sc-birds">
+            <g className="sc-bird-flock">
+              {FLOCK.map(([x, y, scale, beat, delay]) => <Bird key={x} x={x} y={y} scale={scale} beat={beat} delay={delay} />)}
             </g>
-            <circle className="sc-head" cx="0.4" cy="-24.6" r="3.2" />
-            <path className="sc-hair" d="M-2.8 -25.4 a3.2 3.2 0 0 1 6.4 0 q-3 -1.2 -6.4 0Z" />
           </g>
-        </g>
-      </svg>
+
+          <Town />
+
+          {/* Lone cypress */}
+          <g transform={`translate(${TREE_X} ${fixed(TREE_Y)})`}>
+            <g className="sc-tree">
+              <path className="sc-trunk" d="M-24 16 Q-15 6 -13 -6 L13 -6 Q15 6 26 16 Z" />
+              {TRUNK.map((d) => <path key={d} className="sc-trunk" d={d} />)}
+              <path className="sc-bark" d={BARK} />
+              <g className="sc-crown">
+                {LIMBS.map((d) => <path key={d} className="sc-limb" d={d} />)}
+                {KNUCKLES.map(([cx, cy, r]) => <circle key={`${cx},${cy}`} className="sc-limb" cx={cx} cy={cy} r={r} />)}
+                {PADS.map((pad) => (
+                  <g key={pad.id} className="sc-pad" style={timing(pad.delay)}>
+                    {pad.clumps.map((clump, i) => <ellipse key={i} className={`sc-leaf-${clump.tone}`} cx={clump.cx} cy={clump.cy} rx={clump.rx} ry={clump.ry} />)}
+                  </g>
+                ))}
+              </g>
+            </g>
+          </g>
+
+          {/* Signpost and a briefcase left in the grass */}
+          <g transform={`translate(${SIGN_X} ${fixed(SIGN_Y)}) scale(1.25)`}>
+            <g transform="rotate(-2 -43 2)">
+              <rect className="sc-post" x="-45" y="-50" width="3.6" height="54" rx="1" />
+              <path className="sc-plank" d="M-68 -47 H-25 L-18 -40 L-25 -33 H-68 Z" />
+              <path className="sc-plank-edge" d="M-68 -35 H-23 L-25 -33 H-68 Z" />
+              <text className="sc-sign-text" x="-45" y="-37.3" textAnchor="middle">JOBS</text>
+            </g>
+            <path className="sc-case-handle" d="M-14.4 -8.2 v-1.6 q0 -1 1 -1 h2.8 q1 0 1 1 v1.6" />
+            <rect className="sc-case-body" x="-17" y="-8.6" width="10.4" height="7.8" rx="1.3" />
+            <rect className="sc-case-band" x="-17" y="-5.8" width="10.4" height="0.9" />
+            <rect className="sc-case-clasp" x="-12.6" y="-6.6" width="1.6" height="1.6" rx="0.3" />
+          </g>
+
+          {/* Job scouts */}
+          {scouts.map((scout) => <ScoutFigure key={scout.id} scout={scout} />)}
+
+          {/* Meadow body under the blades */}
+          <path d={MEADOW} fill="url(#sc-meadow)" />
+        </svg>
+        <canvas ref={undergrowth} className="footer-scene-grass" aria-hidden="true" />
+        <canvas ref={blades} className="footer-scene-grass" aria-hidden="true" />
+        <div className="footer-pitch" aria-hidden="true">
+          {lines.map((line, index) => (
+            <p key={`${pitch.set}-${index}`} data-state={pitch.step === index + 1 ? "current" : pitch.step > index + 1 ? "past" : "hidden"}>{line}</p>
+          ))}
+        </div>
+        <p className="sr-only">{lines.join(" ")}</p>
+      </div>
       <p className="footer-scene-caption">
         <span>{caption}</span>
-        <small>{detail}</small>
+        {stamp.dateTime ? <time dateTime={stamp.dateTime}>{stamp.label}</time> : <small>{stamp.label}</small>}
       </p>
     </div>
   );
