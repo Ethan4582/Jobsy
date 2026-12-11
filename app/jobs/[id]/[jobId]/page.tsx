@@ -29,7 +29,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const title = `${job.title} at ${job.companyName}`;
   const origin = await getSiteOrigin();
   const url = origin + jobPath(job);
-  const image = { url: `${url}/social-image`, width: 1200, height: 630, alt: `${job.title} at ${job.companyName} — job details` };
+  const image = { url: `${url}/social-image`, width: 1200, height: 630, alt: `${job.title} at ${job.companyName}` };
   const description = [compactSalary(job.salary || ""), locationLabel(job.locationRaw, job.locationType), job.descriptionSnippet].filter(Boolean).join(" · ");
   return { title, description, alternates: { canonical: url }, openGraph: { type: "article", siteName: "Jobsy", title, description, url, images: [image] }, twitter: { card: "summary_large_image", title, description, images: [image] } };
 }
@@ -61,7 +61,7 @@ export default async function JobPage({ params }: Props) {
     </BreadcrumbList></Breadcrumb>
     <div className="company-detail-layout">
       <article className="company-detail-main">
-        {company ? <CompanyHeading company={company} headingLevel="h2" share={{ url: `${origin}${jobPath(job)}`, text: job.title }} /> : <p>{job.companyName}</p>}
+        {company ? <CompanyHeading company={company} headingLevel="h2" share={{ url: `${origin}${jobPath(job)}`, text: `${job.title} at ${job.companyName}` }} /> : <p>{job.companyName}</p>}
         <Card className="job-apply-card">
           <CardHeader><div className="job-title-apply"><CardTitle><h1>{job.title}</h1></CardTitle><div className="job-action-controls"><BookmarkButton entry={bookmarkData(job, company)} />{job.status === "open" ? <div className="job-apply-date"><Button className="apply-button" size="lg" render={<a href={officialJobOverview(job)} target="_blank" rel="noreferrer" />}>Apply</Button><time dateTime={sourceDate}>{job.publishedAt ? "Posted" : "Added"} {formatRelativeDate(sourceDate)}</time></div> : null}</div></div><p className="job-summary-location">{[compactSalary(job.salary || ""), locationLabel(job.locationRaw, job.locationType)].filter(Boolean).join(" • ")}</p></CardHeader>
           <CardContent>

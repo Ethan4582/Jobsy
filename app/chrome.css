@@ -620,13 +620,13 @@
 }
 
 /* ---------------- Brand marks in their own colours ---------------- */
-.social-share-links .share-linkedin { color: #0a66c2; }
+.social-share-links .share-linkedin { color: #0077b7; }
 .social-share-links .share-whatsapp { color: #25d366; }
 .social-share-links .share-twitter { color: var(--color-ink); }
 .dark .social-share-links .share-linkedin { color: #4c9be8; }
 .social-share-links a { border-radius: 8px; }
 .social-share-links a:hover { background: var(--color-paper-2); }
-.company-info-links > a[data-link="linkedin"] { color: #0a66c2; }
+.company-info-links > a[data-link="linkedin"] { color: #0077b7; }
 .dark .company-info-links > a[data-link="linkedin"] { color: #4c9be8; }
 
 /* Contacts inside the company card: a name with a compact LinkedIn mark. */
@@ -640,9 +640,9 @@
 .company-contact-name { display: grid; min-width: 0; }
 .company-contact-name strong { font-size: 14.5px; font-weight: 550; overflow-wrap: anywhere; }
 .company-contact-name small { font-size: 12.5px; color: var(--color-muted); }
-.company-contact-linkedin { width: 16px; height: 16px; flex-shrink: 0; color: #0a66c2; }
+.company-contact-linkedin { width: 16px; height: 16px; flex-shrink: 0; color: #0077b7; }
 .dark .company-contact-linkedin { color: #4c9be8; }
 .company-info-card .company-contacts a { border: 0; box-shadow: none; background: transparent; }
 .company-info-card .company-contacts a:hover { background: var(--color-paper-2); }
-.company-info-card .company-contacts svg.company-contact-linkedin { color: #0a66c2; }
+.company-info-card .company-contacts svg.company-contact-linkedin { color: #0077b7; }
 .dark .company-info-card .company-contacts svg.company-contact-linkedin { color: #4c9be8; }
