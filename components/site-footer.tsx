@@ -1,73 +1,116 @@
 import Link from "next/link";
-import Image from "next/image";
-import { GitHubMark, XMark, LinkedInMark } from "@/components/brand-icons";
+import { GitHubMark, LinkedInMark, XMark } from "@/components/brand-icons";
+import { FooterScene } from "@/components/footer-scene";
+import { ScoutPicker } from "@/components/footer-scout-picker";
+import { JobsyWordmark } from "@/components/jobsy-mark";
+import { companyPath } from "@/lib/jobs/presentation";
+import type { FooterData } from "@/lib/jobs/repository";
 
-const BROWSE = [
-  { href: "/jobs", label: "All jobs" },
-  { href: "/jobs?locationType=Remote", label: "Remote jobs" },
-  { href: "/companies", label: "Companies" },
+type FooterLink = { href: string; label: string; count?: number; fresh?: boolean };
+
+const RESOURCES: FooterLink[] = [
+  { href: "/about", label: "About Jobsy" },
   { href: "/submit", label: "Help us grow" },
-];
-
-const RESOURCES = [
-  { href: "/about", label: "About" },
   { href: "/issue", label: "Raise an issue" },
   { href: "/feature-request", label: "Request a feature" },
+  { href: "/bookmarks", label: "Your bookmarks" },
   { href: "/terms-of-service", label: "Terms of Service" },
   { href: "/sitemap.xml", label: "Sitemap" },
 ];
 
-export function SiteFooter() {
+function relative(minutes: number | null): string {
+  if (minutes === null) return "not yet";
+  if (minutes < 1) return "just now";
+  if (minutes < 60) return `${minutes} min ago`;
+  const hours = Math.round(minutes / 60);
+  if (hours < 24) return `${hours}h ago`;
+  const days = Math.round(hours / 24);
+  return `${days} ${days === 1 ? "day" : "days"} ago`;
+}
+
+function plural(count: number, word: string, many = `${word}s`) {
+  return `${count.toLocaleString("en")} ${count === 1 ? word : many}`;
+}
+
+function Column({ title, links }: { title: string; links: FooterLink[] }) {
+  if (!links.length) return null;
+  return (
+    <nav className="footer-col" aria-label={title}>
+      <h2>{title}</h2>
+      <ul>
+        {links.map((link) => (
+          <li key={link.href + link.label}>
+            {link.href === "/sitemap.xml" ? <a href={link.href}>{link.label}</a> : <Link href={link.href}>{link.label}</Link>}
+            {link.fresh ? <span className="footer-new">New</span> : null}
+          </li>
+        ))}
+      </ul>
+    </nav>
+  );
+}
+
+export function SiteFooter({ data }: { data: FooterData }) {
   const github = process.env.NEXT_PUBLIC_CREATOR_GITHUB_URL || "https://github.com/Ethan4582/Jobsy";
   const linkedin = process.env.NEXT_PUBLIC_CREATOR_LINKEDIN_URL;
   const twitter = process.env.NEXT_PUBLIC_CREATOR_TWITTER_URL || "https://x.com/ashirwadsingh_";
-  const connect = [
-    { href: github, label: "GitHub", Icon: GitHubMark },
-    linkedin ? { href: linkedin, label: "LinkedIn", Icon: LinkedInMark } : null,
-    { href: twitter, label: "Twitter", Icon: XMark },
-  ].filter((item): item is { href: string; label: string; Icon: typeof GitHubMark } => Boolean(item));
+  const socials = [
+    { href: twitter, label: "Jobsy on X", Icon: XMark },
+    { href: github, label: "Jobsy on GitHub", Icon: GitHubMark },
+    linkedin ? { href: linkedin, label: "Jobsy on LinkedIn", Icon: LinkedInMark } : null,
+  ].filter((item): item is { href: string; label: string; Icon: typeof XMark } => Boolean(item));
+  const fresh = new Set(data.fresh);
+  const workplaceCount = (value: string) => data.workplaces.find((row) => row.value === value)?.count || 0;
+
+  const jobs: FooterLink[] = [
+    { href: "/jobs", label: "All jobs" },
+    { href: "/jobs?date=1", label: "Posted today", fresh: data.newToday > 0 },
+    { href: "/jobs?date=7", label: "This week" },
+    ...(["Remote", "Hybrid", "On-site"] as const).filter((value) => workplaceCount(value) > 0).map((value) => ({ href: `/jobs?locationType=${encodeURIComponent(value)}`, label: `${value} jobs` })),
+    { href: "/jobs?employmentType=Full-time", label: "Full-time" },
+    { href: "/jobs?employmentType=Internship", label: "Internships" },
+  ];
+  const roles = data.categories.map((row) => ({ href: `/jobs?category=${encodeURIComponent(row.value)}`, label: row.value, fresh: fresh.has(row.value) }));
+  const markets = data.countries.map((row) => ({ href: `/jobs?country=${encodeURIComponent(row.value)}`, label: `Jobs in ${row.value}` }));
+  const companies = [
+    ...data.companies.map((company) => ({ href: companyPath(company.slug), label: company.name, fresh: fresh.has(company.slug) })),
+    { href: "/companies", label: "All companies" },
+  ];
+
+  const tone = data.scanAgeMinutes === null ? "idle" : data.scanAgeMinutes < 36 * 60 ? "live" : "stale";
+  const scan = data.lastScan;
+  const caption = scan
+    ? `${scan.newJobs ? plural(scan.newJobs, "new job") : "No new jobs"}${scan.newCompanies ? ` and ${plural(scan.newCompanies, "new company", "new companies")}` : ""} in the latest scan`
+    : "Fresh roles, straight from the source";
+  const stamp = scan
+    ? { dateTime: scan.finishedAt, label: `Scanned ${relative(scan.ageMinutes)} · ${new Date(scan.finishedAt).toLocaleString("en", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone: "UTC" })} UTC` }
+    : { dateTime: "", label: "Waiting for the first scan" };
 
   return (
     <footer className="site-footer">
-      <div className="footer-grid page-width">
+      <div className="footer-top page-width">
         <div className="footer-brand">
-          <Link href="/" className="brand">
-            <Image src="/jobsy-logo.png" width={36} height={36} alt="" /><span>Jobsy</span>
+          <Link href="/" className="brand" aria-label="Jobsy home"><JobsyWordmark size={30} /></Link>
+          <p>Real jobs, straight from company career pages. Free, no signup.</p>
+          <Link href="/jobs" className="footer-live">
+            <span className="footer-dot" data-tone={tone} aria-hidden="true" />
+            <strong className="mono">{data.openRoles.toLocaleString("en")}</strong> open roles
           </Link>
-          <p>Real jobs, straight from the source — free, no signup.</p>
+          <div className="footer-follow">
+            <span>Follow us</span>
+            {socials.map(({ href, label, Icon }) => (
+              <a key={label} href={href} target="_blank" rel="noreferrer" aria-label={label} title={label}><Icon aria-hidden="true" /></a>
+            ))}
+          </div>
+          <ScoutPicker />
         </div>
-        <nav className="footer-col" aria-label="Browse">
-          <h2>Browse</h2>
-          {BROWSE.map((link) => (
-            link.href === "/sitemap.xml" ? <a key={link.href} href={link.href}>{link.label}</a> : <Link key={link.href} href={link.href}>{link.label}</Link>
-          ))}
-        </nav>
-        <nav className="footer-col" aria-label="Roles"><h2>Roles</h2>{[
-          { label: "Software Developer", href: "/jobs?category=Software+Engineering" },
-          { label: "AI Engineer", href: "/jobs?category=AI+%2F+ML" },
-          { label: "Backend Engineer", href: "/jobs?category=Backend" },
-          { label: "Frontend Engineer", href: "/jobs?category=Frontend" },
-        ].map(role => <Link key={role.label} href={role.href}>{role.label}</Link>)}</nav>
-        <nav className="footer-col" aria-label="Resources">
-          <h2>Resources</h2>
-          {RESOURCES.map((link) => (
-            link.href === "/sitemap.xml" ? <a key={link.href} href={link.href}>{link.label}</a> : <Link key={link.href} href={link.href}>{link.label}</Link>
-          ))}
-        </nav>
-        <nav className="footer-col" aria-label="Connect">
-          <h2>Connect</h2>
-          {connect.map(({ href, label, Icon }) => (
-            <a key={label} href={href} target="_blank" rel="noreferrer">
-              <Icon aria-hidden="true" />
-              {label}
-            </a>
-          ))}
-        </nav>
+        <Column title="Jobs" links={jobs} />
+        <Column title="Roles" links={roles} />
+        <Column title="Markets" links={markets} />
+        <Column title="Companies" links={companies} />
+        <Column title="Resources" links={RESOURCES} />
       </div>
-      <div className="footer-bottom page-width">
-        <span>© {new Date().getFullYear()} Jobsy</span>
-        <span>Fresh roles, without the noise.</span>
-      </div>
+
+      <FooterScene caption={caption} stamp={stamp} />
     </footer>
   );
 }

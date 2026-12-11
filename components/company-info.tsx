@@ -37,11 +37,20 @@ export async function CompanyInfo({ company, jobId }: { company: CompanyRecord; 
         {locations.length ? <div><dt>Location</dt><dd>{[...new Set(locations)].slice(0, 3).join(" / ")}</dd></div> : null}
 
       </dl></CardContent>
-      <CardFooter className="company-info-footer"><div className="company-info-links">{links.map(({ label, url, Icon }) => <a key={label} href={url} target="_blank" rel="noreferrer" aria-label={`${company.name} ${label}`} title={label}><Icon aria-hidden="true" /></a>)}</div><Button variant="outline" className="raise-issue-button" render={<Link href={`/issue?${new URLSearchParams({ company: company.slug, ...(jobId ? { job: jobId } : {}) })}`} />}>Raise an issue</Button></CardFooter>
-    </Card>
-    <Card className="company-contact-card">
-      <CardHeader><CardTitle>Contacts</CardTitle></CardHeader>
-      <CardContent>{company.profile?.contacts?.length ? <ul>{company.profile.contacts.map(contact => <li key={contact.url}><a className="contact-person" href={contact.url} target="_blank" rel="noreferrer" aria-label={`${contact.name} on LinkedIn`}><div><strong>{contact.name}</strong><span>LinkedIn</span></div></a></li>)}</ul> : <p className="contact-empty">No contacts provided.</p>}</CardContent>
+      {company.profile?.contacts?.length ? (
+        <CardContent className="company-contacts">
+          <h3>People to reach</h3>
+          <ul>{company.profile.contacts.map(contact => (
+            <li key={contact.url}>
+              <a href={contact.url} target="_blank" rel="noreferrer" aria-label={`${contact.name}${contact.role ? `, ${contact.role}` : ""} on LinkedIn`}>
+                <span className="company-contact-name"><strong>{contact.name}</strong>{contact.role ? <small>{contact.role}</small> : null}</span>
+                <LinkedInMark className="company-contact-linkedin" aria-hidden="true" />
+              </a>
+            </li>
+          ))}</ul>
+        </CardContent>
+      ) : null}
+      <CardFooter className="company-info-footer"><div className="company-info-links">{links.map(({ label, url, Icon }) => <a key={label} href={url} target="_blank" rel="noreferrer" aria-label={`${company.name} ${label}`} title={label} data-link={label.toLowerCase()}><Icon aria-hidden="true" /></a>)}</div>{jobId ? null : <Button variant="outline" className="raise-issue-button" render={<Link href={`/issue?${new URLSearchParams({ company: company.slug })}`} />}>Raise an issue</Button>}</CardFooter>
     </Card>
   </>;
 }

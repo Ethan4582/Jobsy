@@ -7,7 +7,12 @@ export const dynamic = "force-dynamic";
 interface Props { params: Promise<{ id: string }>; searchParams: Promise<{ tab?: string | string[] }> }
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const company = await getCompanyBySlug((await params).id);
-  return { title: company?.name || "Job", description: company?.profile?.tagline, alternates: company ? { canonical: `/jobs/${encodeURIComponent(company.slug)}` } : undefined };
+  if (!company) return { title: "Job" };
+  const url = `/jobs/${encodeURIComponent(company.slug)}`;
+  const title = `${company.name} jobs`;
+  const description = company.profile?.tagline || `${company.openRoleCount} open roles at ${company.name}, straight from their career page.`;
+  const image = { url: `${url}/social-image`, width: 1200, height: 630, alt: `${company.name} on Jobsy` };
+  return { title, description, alternates: { canonical: url }, openGraph: { type: "website", title, description, url, images: [image] }, twitter: { card: "summary_large_image", title, description, images: [image] } };
 }
 export default async function CompanyOrLegacyJobPage({ params, searchParams }: Props) {
   const { id } = await params;

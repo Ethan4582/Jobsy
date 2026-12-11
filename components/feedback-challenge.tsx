@@ -8,7 +8,7 @@ export function FeedbackChallenge({ resetKey }: { resetKey?: unknown }) {
   const container = useRef<HTMLDivElement>(null);
   const widget = useRef<string | null>(null);
   const render = useCallback(() => {
-    if (container.current && sitekey && widget.current === null && api()) widget.current = api()!.render(container.current, { sitekey, action: "feedback", theme: "light" });
+    if (container.current && sitekey && widget.current === null && api()) widget.current = api()!.render(container.current, { sitekey, action: "feedback", theme: document.documentElement.classList.contains("dark") ? "dark" : "light" });
   }, [sitekey]);
   useEffect(() => () => { if (widget.current !== null) { api()?.remove(widget.current); widget.current = null; } }, []);
   useEffect(() => { if (widget.current !== null) api()?.reset(widget.current); }, [resetKey]);

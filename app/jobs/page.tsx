@@ -4,7 +4,7 @@ import { JobList } from "@/components/job-list";
 import { JobsFilter } from "@/components/jobs-filter";
 import { PageShell } from "@/components/page-shell";
 import { PaginationNav } from "@/components/pagination-nav";
-import { getCompanies, getJobFacets, queryJobs } from "@/lib/jobs/repository";
+import { getPublicCompanies, getJobFacets, queryJobs } from "@/lib/jobs/repository";
 
 export const metadata: Metadata = { title: "Jobs", alternates: { canonical: "/jobs" } };
 export const dynamic = "force-dynamic";
@@ -31,7 +31,7 @@ export default async function JobsPage({ searchParams }: JobsPageProps) {
   const page = Number(single(raw.page) || 1);
   const [result, companies, facets] = await Promise.all([
     queryJobs({ ...values, page, limit: 30 }),
-    getCompanies(),
+    getPublicCompanies(),
     getJobFacets(values),
   ]);
 

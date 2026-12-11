@@ -7,5 +7,8 @@ it("encodes the canonical job URL and text without dropping special characters",
   expect(new URL(links.twitter).searchParams.get("text")).toBe(text);
   expect(new URL(links.twitter).searchParams.get("url")).toBe(url);
   expect(new URL(links.whatsapp).searchParams.get("text")).toBe(`${text}\n${url}`);
-  expect(new URL(links.linkedin).searchParams.get("url")).toBe(url);
+  const linkedin = new URL(links.linkedin);
+  expect(linkedin.hostname).toBe("www.linkedin.com");
+  expect(linkedin.searchParams.get("shareActive")).toBe("true");
+  expect(linkedin.searchParams.get("text")).toBe(`${text}\n\n${url}`);
 });

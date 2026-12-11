@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useActionState } from "react";
 import { CheckCircle2Icon, InfoIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { FeedbackChallenge } from "@/components/feedback-challenge";
 import { submitCompany, type SubmitState } from "./actions";
 
 const initialState: SubmitState = { status: "idle", message: "" };
@@ -34,6 +35,9 @@ export function SubmitForm() {
         <span>Anything we should know? <em>(optional)</em></span>
         <textarea name="context" rows={3} placeholder="A short note about the company." />
       </label>
+
+      <div hidden aria-hidden="true"><label>Website<input name="website" tabIndex={-1} autoComplete="off" /></label></div>
+      <FeedbackChallenge resetKey={state} />
 
       {state.status !== "idle" ? (
         <div className="submit-result" data-status={state.status} role="status">

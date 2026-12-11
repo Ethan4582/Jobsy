@@ -3,6 +3,9 @@
 import { z } from "zod";
 import { companyPath } from "@/lib/jobs/presentation";
 import { getCompanies } from "@/lib/jobs/repository";
+import { reporterHash, verifyFeedbackChallenge } from "@/lib/feedback-security";
+import { boardKey, saveSubmission } from "@/lib/submissions";
+import { revalidatePath } from "next/cache";
 
 const SUPPORTED_HOSTS: { label: string; test: RegExp }[] = [
   { label: "Ashby", test: /ashbyhq\.com/i },
@@ -13,7 +16,7 @@ const SUPPORTED_HOSTS: { label: string; test: RegExp }[] = [
 ];
 
 export type SubmitState = {
-  status: "idle" | "exists" | "unsupported" | "invalid" | "received";
+  status: "idle" | "exists" | "unsupported" | "invalid" | "received" | "error";
   message: string;
   companyHref?: string;
 };
@@ -25,18 +28,11 @@ const schema = z.object({
   context: z.string().trim().max(500).optional().or(z.literal("")),
 });
 
-function hostOf(value: string): string | null {
-  try {
-    return new URL(value).hostname.replace(/^www\./, "").toLowerCase();
-  } catch {
-    return null;
-  }
-}
-
 export async function submitCompany(
   _prev: SubmitState,
   formData: FormData,
 ): Promise<SubmitState> {
+  if (formData.get("website")) return { status: "invalid", message: "Unable to submit this form." };
   const parsed = schema.safeParse({
     careersUrl: formData.get("careersUrl"),
     companyName: formData.get("companyName"),
@@ -51,13 +47,13 @@ export async function submitCompany(
   }
   const { careersUrl, companyName } = parsed.data;
 
-  // 1) Already tracked? Resolve by careers host or company name.
-  const host = hostOf(careersUrl);
+  // 1) Already tracked? Resolve by careers board or company name.
+  const board = boardKey(careersUrl);
   const companies = await getCompanies();
   const existing = companies.find((company) => {
-    const sameHost = host && hostOf(company.careersUrl) === host;
+    const sameBoard = board && [company.careersUrl, company.canonicalCareersUrl].some((url) => boardKey(url) === board);
     const sameName = company.name.toLowerCase() === companyName.toLowerCase();
-    return sameHost || sameName;
+    return sameBoard || sameName;
   });
   if (existing) {
     return {
@@ -77,9 +73,25 @@ export async function submitCompany(
     };
   }
 
-  // 3) New + supported → queue for manual review.
-  // Persistence to the D1 submissions queue happens in production; local dev
-  // simply acknowledges (no Cloudflare binding available in `next dev`).
+  // 3) New + supported → queue for admin review.
+  try {
+    await verifyFeedbackChallenge(formData);
+    await saveSubmission({
+      id: crypto.randomUUID(),
+      careersUrl,
+      companyName,
+      websiteOrLinkedinUrl: parsed.data.link || "",
+      context: parsed.data.context || "",
+      submittedAt: new Date().toISOString(),
+    }, await reporterHash());
+    revalidatePath("/admin/submissions");
+  } catch (error) {
+    console.error("Company suggestion failed", error);
+    return {
+      status: "error",
+      message: error instanceof Error && /^(Please wait|Please complete)/.test(error.message) ? error.message : "We couldn’t save your suggestion. Please try again.",
+    };
+  }
   return {
     status: "received",
     message:

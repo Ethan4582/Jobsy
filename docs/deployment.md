@@ -17,7 +17,7 @@ Run `bun run scan` to create the local job snapshot. Run `bun run dev` to browse
 1. In **Workers & Pages → D1**, create a database named `jobsy-db`. Copy its database ID into `wrangler.jsonc` and `CLOUDFLARE_D1_DATABASE_ID`.
 2. In **R2 Object Storage**, create a bucket for company logos. Replace the bucket placeholder in `wrangler.jsonc`. Set its public base URL only if you enable public logo hosting.
 3. In **Turnstile**, create a managed widget for your production hostname. Set its site key and secret below. Production issue and feature-request forms require Turnstile.
-4. In **Web Analytics**, add the site if you want traffic measurement. Copy the beacon token. The admin analytics screen is a placeholder; use Cloudflare’s dashboard to view traffic.
+4. In **Web Analytics**, add the site if you want traffic measurement. Copy the beacon token. Visitor traffic stays in Cloudflare’s dashboard; the admin analytics screen reports on board data (roles added and closed, categories, locations, listing quality, scan health, and feedback volume).
 5. In **Zero Trust → Access → Applications**, create a self-hosted application protecting both `/admin` (and all nested paths) and `/admin-login` on your hostname. Allow only your own identity/email; do not add an Everyone or bypass policy. Require your identity provider’s MFA where available. Copy the team domain and Application Audience (AUD).
 6. In **Security → WAF**, add rate-limiting/challenge rules for `/admin*` and public feedback POST requests as supported by your Cloudflare plan. Access must run before visitors reach the private application. The Worker also applies an approximate, per-Cloudflare-location limit of 120 admin requests per minute per IP and password attempts to 5 per IP per 15 minutes, plus a shared 50-attempt limit.
 
@@ -64,21 +64,29 @@ Generate the session secret using a password manager or `openssl rand -hex 32`. 
 
 ## Apply migrations and publish
 
-1. Run `bun run db:migrate:remote` to apply all migrations, including issues, feature requests, and login counters.
+1. Run `bun run db:migrate:remote` to apply all migrations, including issues, feature requests, login counters, and `0007_admin_workflows.sql` (triage status for feedback and the company-suggestion queue). Apply it before deploying this version: the admin inbox and `/submit` read and write its columns. `0008_scan_runs.sql` adds the `scan_runs` log the scanner writes after each D1 sync; the footer shows the newest row (new jobs, new companies, finish time) and estimates those figures from first-seen times until the first logged scan. `0009_issue_context.sql` stores the reported link and Jobsy page on each issue report.
+
+   Schema changes are made in `lib/db/schema.ts` (Drizzle ORM) and turned into the next numbered migration with `bun run db:generate`; never edit an applied migration. `bun run db:seed:local` loads the local snapshot into the local D1 database so `bun run preview` can be exercised against real data.
 2. Run `bun run scan:d1` to populate your production database from your private sources.
 3. Run `bun run typecheck`, the affected tests, and `bun run build`.
 4. Add your custom hostname under Worker **Settings → Domains & Routes**, or declare the custom-domain route in Wrangler. The repository disables `workers.dev` and preview URLs so there is no alternate unprotected public hostname. Configure the custom domain before launch.
 5. Run `bun run deploy` to build and deploy the OpenNext Worker.
 6. Confirm Access blocks an unauthorized visitor on both admin paths. Sign in through Access and the password form, and check that sign-out removes access to admin pages.
-7. Submit one issue and one feature request. Confirm each appears in its separate admin queue. Confirm `/sitemap.xml` uses your production hostname and submit it in Google Search Console.
+7. Submit one issue, one feature request, and one company suggestion. Confirm each appears in its admin inbox and can be resolved. Confirm `/sitemap.xml` uses your production hostname and submit it in Google Search Console.
 
 Without production credentials these steps cannot verify live bindings, Access policies, Turnstile, or edge rules. Complete these checks before sharing the site publicly.
 
 ## Current admin scope
 
-Overview, company review, scan warnings, visitor issues, feature requests, analytics setup, and deployment status have separate pages. Issue filters support Job expired, Broken URL, and Other. Queues show the latest 100 records.
+- **Overview and analytics.** KPIs with week-over-week change, a roles-added trend (daily, weekly, monthly), role mix, listing quality, posting dates, closures, and breakdowns by country, workplace, employment type, platform, and company.
+- **Jobs and companies.** Search and filter every tracked role, edit any field (title, status, category, location, pay, links, posted date, description), and close or reopen roles. Company profiles, links, logo URL, and contacts are editable too.
+- **Edits survive scans.** Each change is stored as a field-level override in `content_overrides` and applied to the live row immediately. `bun run scan:d1` re-applies every override after syncing, so scanned data never overwrites an admin edit. **Edit history** lists every override; reverting one returns the field to its scanned value on the next scan.
+- **Inbox.** Flags & reports (open, resolved, dismissed; a report about an open role can close it in one step), company suggestions from `/submit` (pending, added, rejected), and feature requests (new, planned, in progress, shipped, declined). Queues show the latest 300 records.
+- **Reports & exports.** A 7, 30, or 90-day summary plus CSV exports of jobs, companies, feedback, and edits. Exports require an admin session and neutralise spreadsheet formulas.
 
-Company editing and logo uploads are read-only placeholders. Traffic dashboard import, report resolution states, and feature-request prioritization are not connected. Company suggestions on `/submit` are currently an acknowledgement flow, not a durable review queue.
+Logo uploads to R2 and traffic dashboard import are not connected; set a logo by URL instead.
+
+In `next dev`, admin edits and triage state are written to Git-ignored files under `data/` (`admin-overrides.local.json`, `admin-state.local.json`, `submissions.jsonl`), and **Add to sources** appends a suggestion to `data/companies.json`.
 
 Failed login counters are stored in D1. Old expired counters can be cleaned periodically with `DELETE FROM admin_login_limits WHERE expires_at < <current Unix milliseconds>`. Do not delete active counters during an incident.
 

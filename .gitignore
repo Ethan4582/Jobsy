@@ -26,3 +26,7 @@ data/*
 instruction.md
 # Internal planning / design / implementation docs (local-only; docs/CLOUDFLARE.md stays public)
 /docs/internal/
+/V1.md
+/V2.md
+/ui-blueprint.md
+/linkedin.svg
