@@ -1,4 +1,7 @@
 import { getCloudflareContext } from "@opennextjs/cloudflare";
+import { sql } from "drizzle-orm";
+import { database } from "@/lib/db/client";
+import { submissions } from "@/lib/db/schema";
 import type { CompanySubmission } from "@/lib/jobs/types";
 
 /** Host plus first path segment: ATS boards share a host, so the board slug identifies the company. */
@@ -39,9 +42,9 @@ export async function saveSubmission(submission: CompanySubmission, reporterHash
     return;
   }
   const { env } = await getCloudflareContext({ async: true });
-  const result = await env.DB.prepare(`INSERT INTO submissions (id, careers_url, company_name, website_or_linkedin_url, context, submitted_at, reporter_hash)
-    SELECT ?, ?, ?, ?, ?, ?, ? WHERE (SELECT COUNT(*) FROM submissions WHERE reporter_hash = ? AND submitted_at >= ?) < 5`)
-    .bind(submission.id, submission.careersUrl, submission.companyName, submission.websiteOrLinkedinUrl, submission.context, submission.submittedAt, reporterHash, reporterHash, since)
-    .run();
+  // One statement: the hourly limit is checked and the row written atomically.
+  const result = await database(env.DB).run(sql`INSERT INTO ${submissions} (${sql.raw("id, careers_url, company_name, website_or_linkedin_url, context, submitted_at, reporter_hash")})
+    SELECT ${submission.id}, ${submission.careersUrl}, ${submission.companyName}, ${submission.websiteOrLinkedinUrl}, ${submission.context}, ${submission.submittedAt}, ${reporterHash}
+    WHERE (SELECT COUNT(*) FROM ${submissions} WHERE ${submissions.reporterHash} = ${reporterHash} AND ${submissions.submittedAt} >= ${since}) < 5`);
   if (!result.meta.changes) throw new Error("Please wait before suggesting another company.");
 }

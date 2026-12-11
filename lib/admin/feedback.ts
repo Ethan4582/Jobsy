@@ -4,6 +4,8 @@ import { getIssues, type RaisedIssue } from "@/lib/issues";
 import { localSubmissions } from "@/lib/submissions";
 import type { CompanySubmission } from "@/lib/jobs/types";
 import { db, isLocal, readLocalState, type FeatureStatus, type IssueStatus, type SubmissionStatus } from "@/lib/admin/store";
+import { count, desc, eq, sql } from "drizzle-orm";
+import { featureRequests, issues as issueTable, submissions as submissionTable } from "@/lib/db/schema";
 
 export interface QueuedIssue extends RaisedIssue { status: IssueStatus; resolvedAt: string; note: string }
 export interface QueuedFeature extends FeatureRequest { status: FeatureStatus; updatedAt: string }
@@ -20,13 +22,12 @@ export async function getIssueQueue(): Promise<QueuedIssue[]> {
       .map((issue) => ({ ...issue, ...(state.issues[issue.id] ?? { status: "open" as IssueStatus, resolvedAt: "", note: "" }) }))
       .sort(openFirst("open", (row) => row.createdAt));
   }
-  const result = await (await db()).prepare(`SELECT id, company_slug, company_name, job_id, job_title, reasons_json, description, created_at, status, resolved_at, admin_note
-    FROM issues ORDER BY CASE status WHEN 'open' THEN 0 ELSE 1 END, created_at DESC LIMIT 300`)
-    .all<{ id: string; company_slug: string; company_name: string; job_id: string; job_title: string; reasons_json: string; description: string; created_at: string; status: IssueStatus; resolved_at: string; admin_note: string }>();
-  return result.results.map((row) => ({
-    id: row.id, companySlug: row.company_slug, companyName: row.company_name, jobId: row.job_id, jobTitle: row.job_title,
-    reasons: JSON.parse(row.reasons_json) as string[], description: row.description, createdAt: row.created_at,
-    status: row.status, resolvedAt: row.resolved_at, note: row.admin_note,
+  const rows = await (await db()).select().from(issueTable)
+    .orderBy(sql`CASE ${issueTable.status} WHEN 'open' THEN 0 ELSE 1 END`, desc(issueTable.createdAt)).limit(300);
+  return rows.map((row) => ({
+    id: row.id, companySlug: row.companySlug, companyName: row.companyName, jobId: row.jobId, jobTitle: row.jobTitle,
+    jobUrl: row.jobUrl, pageUrl: row.pageUrl, reasons: JSON.parse(row.reasonsJson) as string[], description: row.description,
+    createdAt: row.createdAt, status: row.status as IssueStatus, resolvedAt: row.resolvedAt, note: row.adminNote,
   }));
 }
 
@@ -38,9 +39,11 @@ export async function getFeatureQueue(): Promise<QueuedFeature[]> {
       .map((request) => ({ ...request, ...(state.features[request.id] ?? { status: "new" as FeatureStatus, updatedAt: "" }) }))
       .sort(openFirst("new", (row) => row.createdAt));
   }
-  const result = await (await db()).prepare(`SELECT id, title, description, created_at AS createdAt, status, updated_at AS updatedAt
-    FROM feature_requests ORDER BY CASE status WHEN 'new' THEN 0 ELSE 1 END, created_at DESC LIMIT 300`).all<QueuedFeature>();
-  return result.results;
+  const rows = await (await db()).select({
+    id: featureRequests.id, title: featureRequests.title, description: featureRequests.description,
+    createdAt: featureRequests.createdAt, status: featureRequests.status, updatedAt: featureRequests.updatedAt,
+  }).from(featureRequests).orderBy(sql`CASE ${featureRequests.status} WHEN 'new' THEN 0 ELSE 1 END`, desc(featureRequests.createdAt)).limit(300);
+  return rows.map((row) => ({ ...row, status: row.status as FeatureStatus }));
 }
 
 export async function getSubmissionQueue(): Promise<QueuedSubmission[]> {
@@ -51,18 +54,26 @@ export async function getSubmissionQueue(): Promise<QueuedSubmission[]> {
       .map(({ reporterHash, ...row }) => { void reporterHash; return { ...row, ...(state.submissions[row.id] ?? { status: "pending" as SubmissionStatus, updatedAt: "" }) }; })
       .sort(openFirst("pending", (row) => row.submittedAt));
   }
-  const result = await (await db()).prepare(`SELECT id, careers_url, company_name, website_or_linkedin_url, context, submitted_at, status, updated_at
-    FROM submissions ORDER BY CASE status WHEN 'pending' THEN 0 ELSE 1 END, submitted_at DESC LIMIT 300`)
-    .all<{ id: string; careers_url: string; company_name: string; website_or_linkedin_url: string; context: string; submitted_at: string; status: SubmissionStatus; updated_at: string }>();
-  return result.results.map((row) => ({
-    id: row.id, careersUrl: row.careers_url, companyName: row.company_name, websiteOrLinkedinUrl: row.website_or_linkedin_url,
-    context: row.context, submittedAt: row.submitted_at, status: row.status, updatedAt: row.updated_at,
-  }));
+  const rows = await (await db()).select({
+    id: submissionTable.id, careersUrl: submissionTable.careersUrl, companyName: submissionTable.companyName, websiteOrLinkedinUrl: submissionTable.websiteOrLinkedinUrl,
+    context: submissionTable.context, submittedAt: submissionTable.submittedAt, status: submissionTable.status, updatedAt: submissionTable.updatedAt,
+  }).from(submissionTable).orderBy(sql`CASE ${submissionTable.status} WHEN 'pending' THEN 0 ELSE 1 END`, desc(submissionTable.submittedAt)).limit(300);
+  return rows.map((row) => ({ ...row, status: row.status as SubmissionStatus }));
 }
 
 export interface InboxCounts { issues: number; features: number; submissions: number }
 
+/** Open items per queue for the admin navigation; on D1 these are three indexed counts. */
 export async function getInboxCounts(): Promise<InboxCounts> {
+  if (!isLocal()) {
+    const database = await db();
+    const [[openIssues], [newFeatures], [pending]] = await Promise.all([
+      database.select({ total: count() }).from(issueTable).where(eq(issueTable.status, "open")),
+      database.select({ total: count() }).from(featureRequests).where(eq(featureRequests.status, "new")),
+      database.select({ total: count() }).from(submissionTable).where(eq(submissionTable.status, "pending")),
+    ]);
+    return { issues: openIssues?.total ?? 0, features: newFeatures?.total ?? 0, submissions: pending?.total ?? 0 };
+  }
   const [issues, features, submissions] = await Promise.all([getIssueQueue(), getFeatureQueue(), getSubmissionQueue()]);
   return {
     issues: issues.filter((row) => row.status === "open").length,

@@ -195,7 +195,7 @@ function buildD1Sql(snapshot: JobSnapshot): string {
   return statements.join("\n");
 }
 
-async function syncD1(snapshot: JobSnapshot): Promise<void> {
+async function syncD1(snapshot: JobSnapshot, where: "--remote" | "--local" = "--remote"): Promise<void> {
   const path = ".jobsy-sync.sql";
   await Bun.write(path, buildD1Sql(snapshot));
   try {
@@ -206,7 +206,7 @@ async function syncD1(snapshot: JobSnapshot): Promise<void> {
         "d1",
         "execute",
         "jobsy-db",
-        "--remote",
+        where,
         `--file=${path}`,
         "--yes",
       ],
@@ -226,6 +226,16 @@ async function syncD1(snapshot: JobSnapshot): Promise<void> {
 
 async function main(): Promise<void> {
   const target = getArg("target") || "local";
+  // Load the existing local snapshot into a D1 database without scanning,
+  // e.g. `--target=d1-local --sync-only` to exercise the Worker build locally.
+  if (process.argv.includes("--sync-only")) {
+    if (target !== "d1" && target !== "d1-local") throw new Error("--sync-only needs --target=d1 or --target=d1-local.");
+    const snapshot = await loadSnapshot();
+    if (!snapshot.jobs.length) throw new Error("data/jobs.local.json is empty; run a scan first.");
+    await syncD1(snapshot, target === "d1" ? "--remote" : "--local");
+    console.log(`Synced ${snapshot.jobs.length} jobs and ${snapshot.companies.length} companies to ${target === "d1" ? "remote" : "local"} D1.`);
+    return;
+  }
   const reset = process.argv.includes("--reset");
   if (reset && target !== "local") {
     throw new Error("--reset is only available for local scans.");
@@ -363,8 +373,8 @@ async function main(): Promise<void> {
     `Delta: ${delta.companies.length} companies and ${delta.jobs.length} changed jobs saved to data/scan-delta.json.`,
   );
 
-  if (target === "d1") {
-    await syncD1(snapshot);
+  if (target === "d1" || target === "d1-local") {
+    await syncD1(snapshot, target === "d1" ? "--remote" : "--local");
     console.log("Synced the snapshot to Cloudflare D1.");
   }
 }

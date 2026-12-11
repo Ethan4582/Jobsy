@@ -64,7 +64,9 @@ Generate the session secret using a password manager or `openssl rand -hex 32`. 
 
 ## Apply migrations and publish
 
-1. Run `bun run db:migrate:remote` to apply all migrations, including issues, feature requests, login counters, and `0007_admin_workflows.sql` (triage status for feedback and the company-suggestion queue). Apply it before deploying this version: the admin inbox and `/submit` read and write its columns. `0008_scan_runs.sql` adds the `scan_runs` log the scanner writes after each D1 sync; the footer shows the newest row (new jobs, new companies, finish time) and estimates those figures from first-seen times until the first logged scan.
+1. Run `bun run db:migrate:remote` to apply all migrations, including issues, feature requests, login counters, and `0007_admin_workflows.sql` (triage status for feedback and the company-suggestion queue). Apply it before deploying this version: the admin inbox and `/submit` read and write its columns. `0008_scan_runs.sql` adds the `scan_runs` log the scanner writes after each D1 sync; the footer shows the newest row (new jobs, new companies, finish time) and estimates those figures from first-seen times until the first logged scan. `0009_issue_context.sql` stores the reported link and Jobsy page on each issue report.
+
+   Schema changes are made in `lib/db/schema.ts` (Drizzle ORM) and turned into the next numbered migration with `bun run db:generate`; never edit an applied migration. `bun run db:seed:local` loads the local snapshot into the local D1 database so `bun run preview` can be exercised against real data.
 2. Run `bun run scan:d1` to populate your production database from your private sources.
 3. Run `bun run typecheck`, the affected tests, and `bun run build`.
 4. Add your custom hostname under Worker **Settings → Domains & Routes**, or declare the custom-domain route in Wrangler. The repository disables `workers.dev` and preview URLs so there is no alternate unprotected public hostname. Configure the custom domain before launch.

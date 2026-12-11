@@ -1,3 +1,4 @@
+import { FlagIcon } from "lucide-react";
 import { getSiteOrigin } from "@/lib/site-origin";
 import { compactSalary } from "@/lib/jobs/salary";
 import { formatRelativeDate } from "@/lib/jobs/format";
@@ -17,7 +18,7 @@ import { Breadcrumb, BreadcrumbItem, BreadcrumbLink, BreadcrumbList, BreadcrumbP
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { companyPath, jobPath, locationLabel, officialJobOverview } from "@/lib/jobs/presentation";
-import { getCompanies, getJobByCompanyAndExternalId, getRelatedJobs } from "@/lib/jobs/repository";
+import { getCompaniesBySlugs, getJobByCompanyAndExternalId, getRelatedJobs } from "@/lib/jobs/repository";
 
 export const dynamic = "force-dynamic";
 interface Props { params: Promise<{ id: string; jobId: string }> }
@@ -30,14 +31,16 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const url = origin + jobPath(job);
   const image = { url: `${url}/social-image`, width: 1200, height: 630, alt: `${job.title} at ${job.companyName} — job details` };
   const description = [compactSalary(job.salary || ""), locationLabel(job.locationRaw, job.locationType), job.descriptionSnippet].filter(Boolean).join(" · ");
-  return { title, description, alternates: { canonical: url }, openGraph: { title, description, url, images: [image] }, twitter: { card: "summary_large_image", title, description, images: [image] } };
+  return { title, description, alternates: { canonical: url }, openGraph: { type: "article", siteName: "Jobsy", title, description, url, images: [image] }, twitter: { card: "summary_large_image", title, description, images: [image] } };
 }
 export default async function JobPage({ params }: Props) {
   const { id, jobId } = await params;
   const job = await getJobByCompanyAndExternalId(id, jobId);
   if (!job) notFound();
   const origin = await getSiteOrigin();
-  const [{ companyJobs, relatedJobs }, companies] = await Promise.all([getRelatedJobs(job), getCompanies()]);
+  const { companyJobs, relatedJobs } = await getRelatedJobs(job);
+  // Only the companies this page shows: the job's own and those in "Similar jobs".
+  const companies = await getCompaniesBySlugs([job.companySlug, ...relatedJobs.map((related) => related.companySlug)]);
   const company = companies.find(item => item.slug === job.companySlug);
   const visa = job.description.match(/(?:will (?:provide |offer )?(?:visa )?sponsor(?:ship)?|visa sponsorship (?:is )?(?:available|provided|not available)|(?:cannot|do not|does not|will not) (?:provide |offer )?(?:visa )?sponsor(?:ship)?)/i)?.[0];
   const sourceDate = job.publishedAt || job.firstSeenAt;
@@ -68,6 +71,7 @@ export default async function JobPage({ params }: Props) {
         </Card>
         <section aria-labelledby="role-heading" className="role-description-section"><h2 id="role-heading">About the role</h2><JobDescription text={job.description} /></section>
         <p className="job-independence-notice">Jobsy is an independent platform providing information about job openings. We are not affiliated with {job.companyName} and do not process applications. <Link href="/terms-of-service">Terms of Service</Link>.</p>
+        <Button className="apply-button report-issue-button" size="sm" render={<Link href={`/issue?${new URLSearchParams({ job: job.id, company: job.companySlug })}`} />}><FlagIcon aria-hidden="true" />Report an issue</Button>
       </article>
       <aside className="company-detail-aside" aria-label="Company information and similar jobs">
         {company ? <CompanyInfo company={company} jobId={job.id} /> : null}

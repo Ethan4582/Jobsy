@@ -1,8 +1,8 @@
 import Link from "next/link";
-import { CheckIcon, DownloadIcon, FlagIcon, RotateCcwIcon, Trash2Icon, XIcon } from "lucide-react";
+import { CheckIcon, DownloadIcon, ExternalLinkIcon, FlagIcon, RotateCcwIcon, Trash2Icon, XIcon } from "lucide-react";
 import { requireAdmin } from "@/lib/admin-auth";
 import { getIssueQueue } from "@/lib/admin/feedback";
-import { issueReasons } from "@/lib/issues";
+import { issueReasonLabels, issueReasons } from "@/lib/issues";
 import { getAdminJobs } from "@/lib/jobs/repository";
 import { companyPath } from "@/lib/jobs/presentation";
 import { removeFeedback, updateIssue } from "@/app/admin/actions";
@@ -56,7 +56,7 @@ export default async function AdminIssuesPage({ searchParams }: { searchParams: 
                 <div>
                   <h2 className="adm-card-title">{job ? <Link href={`/admin/jobs/${encodeURIComponent(job.id)}`}>{issue.jobTitle || job.title}</Link> : issue.jobTitle || issue.companyName || "General report"}</h2>
                   <p className="adm-card-meta">
-                    <span className="adm-reasons">{(issue.reasons.length ? issue.reasons : ["Remark"]).map((value) => <span key={value} className="adm-tag">{value}</span>)}</span>
+                    <span className="adm-reasons">{(issue.reasons.length ? issue.reasons : ["Remark"]).map((value) => <span key={value} className="adm-tag">{issueReasonLabels[value as keyof typeof issueReasonLabels] ?? value}</span>)}</span>
                     {issue.companySlug ? <Link href={`/admin/companies/${issue.companySlug}`}>{issue.companyName}</Link> : null}
                     {job ? <span>Role is {job.status}</span> : issue.jobId ? <span>Role no longer tracked</span> : null}
                     <time dateTime={issue.createdAt} title={dateTime(issue.createdAt)}>{timeAgo(issue.createdAt)}</time>
@@ -64,6 +64,12 @@ export default async function AdminIssuesPage({ searchParams }: { searchParams: 
                 </div>
                 <StatusPill status={issue.status} />
               </div>
+              <dl className="adm-issue-context">
+                {issue.jobUrl ? <div><dt>Reported link</dt><dd><a href={issue.jobUrl} target="_blank" rel="noreferrer noopener">{issue.jobUrl}<ExternalLinkIcon aria-hidden="true" /></a></dd></div> : null}
+                {issue.pageUrl ? <div><dt>Jobsy page</dt><dd><Link href={issue.pageUrl} target="_blank">{issue.pageUrl}</Link></dd></div> : null}
+                {issue.jobId ? <div><dt>Job ID</dt><dd><code>{issue.jobId}</code></dd></div> : null}
+                {issue.companyName ? <div><dt>Company</dt><dd>{issue.companySlug ? <Link href={`/admin/companies/${issue.companySlug}`}>{issue.companyName}</Link> : issue.companyName}{issue.companySlug ? <code>{issue.companySlug}</code> : null}</dd></div> : null}
+              </dl>
               {issue.description ? <p className="adm-card-body">{issue.description}</p> : null}
               {issue.note ? <p className="adm-card-note">Admin note: {issue.note}</p> : null}
               <div className="adm-card-actions">

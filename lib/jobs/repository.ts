@@ -4,6 +4,9 @@ import { diversifyRecentJobs } from "@/lib/jobs/diversify";
 import type { CompanyRecord, JobQuery, JobQueryResult, JobSnapshot, NormalizedJob, ScanRunSummary } from "@/lib/jobs/types";
 import { applyOverrides } from "@/lib/jobs/overrides";
 import { readLocalOverrides } from "@/lib/admin/store";
+import { and, asc, count, desc, eq, getTableColumns, inArray, max, ne, sql, type SQL } from "drizzle-orm";
+import { database, type Database } from "@/lib/db/client";
+import { companies as companyTable, contentOverrides, jobs as jobTable, scanRuns } from "@/lib/db/schema";
 
 function emptySnapshot(): JobSnapshot {
   return { version: 1, generatedAt: "", companies: [], jobs: [] };
@@ -22,110 +25,37 @@ async function getLocalSnapshot(): Promise<JobSnapshot> {
   }
 }
 
-interface D1JobRow {
-  id: string;
-  source_key: string;
-  external_id: string;
-  provider: NormalizedJob["provider"];
-  company_slug: string;
-  company_name: string;
-  title: string;
-  department: string;
-  role_category: NormalizedJob["roleCategory"];
-  family?: NormalizedJob["family"];
-  specialization?: string;
-  location_raw: string;
-  location_type: NormalizedJob["locationType"];
-  country: string;
-  employment_type: NormalizedJob["employmentType"];
-  experience: string;
-  salary: string;
-  description: string;
-  description_snippet: string;
-  job_url: string;
-  apply_url: string;
-  published_at: string;
-  first_seen_at: string;
-  last_seen_at: string;
-  closed_at: string;
-  status: NormalizedJob["status"];
-  enrichment_json?: string;
-}
+type JobRow = typeof jobTable.$inferSelect;
+type CompanyRow = typeof companyTable.$inferSelect;
 
-interface D1CompanyRow {
-  slug: string;
-  name: string;
-  careers_url: string;
-  canonical_careers_url: string;
-  website_url: string;
-  linkedin_url: string;
-  provider: CompanyRecord["provider"];
-  scan_status: CompanyRecord["scanStatus"];
-  scan_message: string;
-  last_scanned_at: string;
-  open_role_count: number;
-  profile_json?: string;
-}
-
-function toJob(row: D1JobRow): NormalizedJob {
+function toJob(row: JobRow): NormalizedJob {
+  const { sourceKey, externalId, provider, companySlug, companyName, title, department, roleCategory, family, specialization, locationRaw, locationType, country, employmentType, experience, salary, description, descriptionSnippet, jobUrl, applyUrl, publishedAt, firstSeenAt, lastSeenAt, closedAt, status, enrichmentJson } = row;
   return {
-    id: row.id,
-    sourceKey: row.source_key,
-    externalId: row.external_id,
-    provider: row.provider,
-    companySlug: row.company_slug,
-    companyName: row.company_name,
-    title: row.title,
-    department: row.department,
-    roleCategory: row.role_category,
-    family: row.family,
-    specialization: row.specialization,
-    locationRaw: row.location_raw,
-    locationType: row.location_type,
-    country: row.country,
-    employmentType: row.employment_type,
-    experience: row.experience,
-    salary: row.salary,
-    description: row.description,
-    descriptionSnippet: row.description_snippet,
-    jobUrl: row.job_url,
-    applyUrl: row.apply_url,
-    publishedAt: row.published_at,
-    firstSeenAt: row.first_seen_at,
-    lastSeenAt: row.last_seen_at,
-    closedAt: row.closed_at,
-    status: row.status,
-    enrichment:
-      row.enrichment_json && row.enrichment_json !== "{}"
-        ? JSON.parse(row.enrichment_json)
-        : undefined,
+    id: row.id, sourceKey, externalId, provider: provider as NormalizedJob["provider"], companySlug, companyName, title, department,
+    roleCategory: roleCategory as NormalizedJob["roleCategory"], family: family as NormalizedJob["family"], specialization,
+    locationRaw, locationType: locationType as NormalizedJob["locationType"], country, employmentType: employmentType as NormalizedJob["employmentType"],
+    experience, salary, description, descriptionSnippet, jobUrl, applyUrl, publishedAt, firstSeenAt, lastSeenAt, closedAt,
+    status: status as NormalizedJob["status"],
+    enrichment: enrichmentJson && enrichmentJson !== "{}" ? JSON.parse(enrichmentJson) : undefined,
   };
 }
 
-function toCompany(row: D1CompanyRow): CompanyRecord {
+function toCompany(row: CompanyRow): CompanyRecord {
   return {
-    slug: row.slug,
-    name: row.name,
-    careersUrl: row.careers_url,
-    canonicalCareersUrl: row.canonical_careers_url,
-    websiteUrl: row.website_url,
-    linkedinUrl: row.linkedin_url,
-    provider: row.provider,
-    scanStatus: row.scan_status,
-    scanMessage: row.scan_message,
-    lastScannedAt: row.last_scanned_at,
-    openRoleCount: row.open_role_count,
-    profile: row.profile_json ? JSON.parse(row.profile_json) : {},
+    slug: row.slug, name: row.name, careersUrl: row.careersUrl, canonicalCareersUrl: row.canonicalCareersUrl,
+    websiteUrl: row.websiteUrl, linkedinUrl: row.linkedinUrl, provider: row.provider as CompanyRecord["provider"],
+    scanStatus: row.scanStatus as CompanyRecord["scanStatus"], scanMessage: row.scanMessage, lastScannedAt: row.lastScannedAt,
+    openRoleCount: row.openRoleCount, profile: row.profileJson ? JSON.parse(row.profileJson) : {},
   };
 }
 
-async function getD1(): Promise<D1Database | null> {
+async function getD1(): Promise<Database | null> {
   // `next dev` intentionally reads the bundled snapshot so `bun run scan`
   // refreshes the UI without requiring Cloudflare credentials or a local D1.
   if (process.env.NODE_ENV === "development") return null;
   try {
     const context = await getCloudflareContext({ async: true });
-    return context.env.DB ?? null;
+    return context.env.DB ? database(context.env.DB) : null;
   } catch {
     return null;
   }
@@ -169,48 +99,25 @@ function ftsQuery(value: string): string {
     .join(" AND ");
 }
 
-function jobConditions(query: JobQuery): { conditions: string[]; params: Array<string | number> } {
-  const conditions = ["j.status = 'open'"];
-  const params: Array<string | number> = [];
-  if (query.q?.trim()) {
-    conditions.push("j.rowid IN (SELECT rowid FROM jobs_fts WHERE jobs_fts MATCH ?)");
-    params.push(ftsQuery(query.q));
-  }
-  if (query.family) { conditions.push("j.family = ?"); params.push(query.family); }
-  if (query.specialization) { conditions.push("j.specialization = ?"); params.push(query.specialization); }
-  const categoryValues = selectedValues(query.category);
-  if (categoryValues.length) {
-    conditions.push(`j.role_category IN (${categoryValues.map(() => "?").join(", ")})`);
-    params.push(...categoryValues);
-  }
-  const locationTypeValues = selectedValues(query.locationType);
-  if (locationTypeValues.length) {
-    conditions.push(`j.location_type IN (${locationTypeValues.map(() => "?").join(", ")})`);
-    params.push(...locationTypeValues);
-  }
-  const countryValues = selectedValues(query.country);
-  if (countryValues.length) {
-    conditions.push(`j.country IN (${countryValues.map(() => "?").join(", ")})`);
-    params.push(...countryValues);
-  }
-  const employmentTypeValues = selectedValues(query.employmentType);
-  if (employmentTypeValues.length) {
-    conditions.push(`j.employment_type IN (${employmentTypeValues.map(() => "?").join(", ")})`);
-    params.push(...employmentTypeValues);
-  }
-  if (query.company) {
-    conditions.push("j.company_slug = ?");
-    params.push(query.company);
-  }
-  if (query.excludeCompany) { conditions.push("j.company_slug != ?"); params.push(query.excludeCompany); }
-  if (query.excludeId) { conditions.push("j.id != ?"); params.push(query.excludeId); }
-  const days = Number(query.date || 0);
-  if (days > 0) {
-    conditions.push("julianday(j.first_seen_at) >= julianday('now', ?)");
-    params.push(`-${days} days`);
-  }
+type FacetColumn = typeof jobTable.country | typeof jobTable.roleCategory | typeof jobTable.locationType | typeof jobTable.employmentType;
 
-  return { conditions, params };
+/** Filters for open roles matching a query; the same set drives the feed and its facets. */
+function jobConditions(query: JobQuery): SQL[] {
+  const conditions: SQL[] = [eq(jobTable.status, "open")];
+  if (query.q?.trim()) conditions.push(sql`${jobTable}.rowid IN (SELECT rowid FROM jobs_fts WHERE jobs_fts MATCH ${ftsQuery(query.q)})`);
+  if (query.family) conditions.push(eq(jobTable.family, query.family));
+  if (query.specialization) conditions.push(eq(jobTable.specialization, query.specialization));
+  const anyOf = (column: FacetColumn, values: string[]) => { if (values.length) conditions.push(inArray(column, values)); };
+  anyOf(jobTable.roleCategory, selectedValues(query.category));
+  anyOf(jobTable.locationType, selectedValues(query.locationType));
+  anyOf(jobTable.country, selectedValues(query.country));
+  anyOf(jobTable.employmentType, selectedValues(query.employmentType));
+  if (query.company) conditions.push(eq(jobTable.companySlug, query.company));
+  if (query.excludeCompany) conditions.push(ne(jobTable.companySlug, query.excludeCompany));
+  if (query.excludeId) conditions.push(ne(jobTable.id, query.excludeId));
+  const days = Number(query.date || 0);
+  if (days > 0) conditions.push(sql`julianday(${jobTable.firstSeenAt}) >= julianday('now', ${`-${days} days`})`);
+  return conditions;
 }
 
 export async function queryJobs(query: JobQuery = {}): Promise<JobQueryResult> {
@@ -222,18 +129,18 @@ export async function queryJobs(query: JobQuery = {}): Promise<JobQueryResult> {
 
   if (db) {
     try {
-      const { conditions, params } = jobConditions(query);
-      const where = conditions.join(" AND ");
-      const countRow = await db.prepare(`SELECT COUNT(*) AS total FROM jobs j WHERE ${where}`).bind(...params).first<{ total: number }>();
-      const result = await db
-        .prepare(`WITH ranked AS (
-          SELECT j.*, ROW_NUMBER() OVER (PARTITION BY j.company_slug ORDER BY j.first_seen_at DESC, j.id ASC) AS company_rank
-          FROM jobs j WHERE ${where}
-        ) SELECT * FROM ranked ORDER BY company_rank,
-          substr(company_slug || company_slug, (? % length(company_slug)) + 1, length(company_slug)),
-          company_slug LIMIT ? OFFSET ?`)
-        .bind(...params, numericSeed, limit, (page - 1) * limit)
-        .all<D1JobRow>();
+      const where = and(...jobConditions(query));
+      const [countRow] = await db.select({ total: count() }).from(jobTable).where(where);
+      // Interleave companies: rank each company's roles by freshness, then take
+      // rank 1 from every company (in a daily-rotating order) before any rank 2.
+      const ranked = db.select({
+        ...getTableColumns(jobTable),
+        companyRank: sql<number>`ROW_NUMBER() OVER (PARTITION BY ${jobTable.companySlug} ORDER BY ${jobTable.firstSeenAt} DESC, ${jobTable.id} ASC)`.as("company_rank"),
+      }).from(jobTable).where(where).as("ranked");
+      const rows = await db.select().from(ranked)
+        .orderBy(sql`${ranked.companyRank}`, sql`substr(${ranked.companySlug} || ${ranked.companySlug}, (${numericSeed} % length(${ranked.companySlug})) + 1, length(${ranked.companySlug}))`, ranked.companySlug)
+        .limit(limit).offset((page - 1) * limit);
+      const result = { results: rows.map((row) => { const { companyRank, ...job } = row; void companyRank; return job; }) };
       const total = Number(countRow?.total || 0);
       return { jobs: result.results.map(toJob), total, page, pageCount: Math.max(1, Math.ceil(total / limit)) };
     } catch (error) {
@@ -259,7 +166,7 @@ export async function getJobById(id: string): Promise<NormalizedJob | null> {
   const db = await getD1();
   if (db) {
     try {
-      const row = await db.prepare("SELECT * FROM jobs WHERE id = ? LIMIT 1").bind(id).first<D1JobRow>();
+      const [row] = await db.select().from(jobTable).where(eq(jobTable.id, id)).limit(1);
       if (row) return toJob(row);
     } catch (error) {
       console.warn("D1 job lookup failed; using the local snapshot.", error);
@@ -272,8 +179,8 @@ export async function getCompanies(): Promise<CompanyRecord[]> {
   const db = await getD1();
   if (db) {
     try {
-      const result = await db.prepare("SELECT * FROM companies ORDER BY open_role_count DESC, name ASC LIMIT 500").all<D1CompanyRow>();
-      return result.results.map(toCompany);
+      const rows = await db.select().from(companyTable).orderBy(desc(companyTable.openRoleCount), asc(companyTable.name)).limit(500);
+      return rows.map(toCompany);
     } catch (error) {
       console.warn("D1 company query failed; using the local snapshot.", error);
     }
@@ -284,51 +191,95 @@ export async function getCompanies(): Promise<CompanyRecord[]> {
 export async function getJobByCompanyAndExternalId(company: string, externalId: string): Promise<NormalizedJob | null> {
   const db = await getD1();
   if (db) {
-    const row = await db.prepare("SELECT * FROM jobs WHERE company_slug = ? AND external_id = ? LIMIT 1")
-      .bind(company, externalId).first<D1JobRow>();
+    const [row] = await db.select().from(jobTable).where(and(eq(jobTable.companySlug, company), eq(jobTable.externalId, externalId))).limit(1);
     return row ? toJob(row) : null;
   }
   return (await getLocalSnapshot()).jobs.find((job) => job.companySlug === company && job.externalId === externalId) || null;
 }
 
+/** Just the named companies, by primary key; avoids loading the directory for a few logos. */
+export async function getCompaniesBySlugs(slugs: string[]): Promise<CompanyRecord[]> {
+  const wanted = [...new Set(slugs)].filter(Boolean);
+  if (!wanted.length) return [];
+  const db = await getD1();
+  if (db) {
+    try {
+      return (await db.select().from(companyTable).where(inArray(companyTable.slug, wanted))).map(toCompany);
+    } catch (error) {
+      console.warn("D1 company lookup failed; using the local snapshot.", error);
+    }
+  }
+  const set = new Set(wanted);
+  return (await getLocalSnapshot()).companies.filter((company) => set.has(company.slug));
+}
+
+/** One company by its slug: a primary-key lookup rather than loading the directory. */
 export async function getCompanyBySlug(slug: string): Promise<CompanyRecord | null> {
-  const companies = await getCompanies();
-  return companies.find((company) => company.slug === slug) || null;
+  const db = await getD1();
+  if (db) {
+    try {
+      const [row] = await db.select().from(companyTable).where(eq(companyTable.slug, slug)).limit(1);
+      return row ? toCompany(row) : null;
+    } catch (error) {
+      console.warn("D1 company lookup failed; using the local snapshot.", error);
+    }
+  }
+  return (await getLocalSnapshot()).companies.find((company) => company.slug === slug) || null;
 }
 
 export async function getCompanyLocations(slug: string): Promise<string[]> {
   const db = await getD1();
   if (db) {
-    const result = await db.prepare("SELECT DISTINCT country FROM jobs WHERE company_slug = ? AND status = 'open' AND country != 'Unspecified' AND country != '' ORDER BY country").bind(slug).all<{ country: string }>();
-    return result.results.map(row => row.country);
+    const rows = await db.selectDistinct({ country: jobTable.country }).from(jobTable)
+      .where(and(eq(jobTable.companySlug, slug), eq(jobTable.status, "open"), ne(jobTable.country, "Unspecified"), ne(jobTable.country, "")))
+      .orderBy(jobTable.country);
+    return rows.map(row => row.country);
   }
   const snapshot = await getLocalSnapshot();
   return [...new Set(snapshot.jobs.filter(job => job.companySlug === slug && job.status === "open" && job.country && job.country !== "Unspecified").map(job => job.country))].sort();
 }
 
+/** How many similar roles the job page shows, and how many may come from one company. */
+const RELATED_LIMIT = 8;
+const RELATED_PER_COMPANY = 3;
+
+/**
+ * Similar roles for a job page, widest net last: same specialisation, same
+ * family, same category, then the freshest open roles. Other companies come
+ * first; the same company only fills remaining slots.
+ */
 export async function getRelatedJobs(job: NormalizedJob): Promise<{ companyJobs: NormalizedJob[]; relatedJobs: NormalizedJob[] }> {
-  const [companyResult, specificResult, familyResult] = await Promise.all([
+  const [companyResult, specificResult, familyResult, categoryResult, freshResult] = await Promise.all([
     queryJobs({ company: job.companySlug, excludeId: job.id, limit: 10 }),
-    queryJobs({ ...(job.specialization ? { specialization: job.specialization } : { category: job.roleCategory }), excludeCompany: job.companySlug, limit: 50 }),
-    job.family ? queryJobs({ family: job.family, excludeCompany: job.companySlug, limit: 50 }) : Promise.resolve({ jobs: [] }),
+    job.specialization ? queryJobs({ specialization: job.specialization, excludeId: job.id, limit: 40 }) : Promise.resolve({ jobs: [] }),
+    job.family ? queryJobs({ family: job.family, excludeId: job.id, limit: 40 }) : Promise.resolve({ jobs: [] }),
+    queryJobs({ category: job.roleCategory, excludeId: job.id, limit: 40 }),
+    queryJobs({ excludeId: job.id, limit: 40 }),
   ]);
+  const ranked = [specificResult.jobs, familyResult.jobs, categoryResult.jobs, freshResult.jobs].flat();
   const counts = new Map<string, number>();
-  const seen = new Set<string>();
-  const relatedJobs = [...specificResult.jobs, ...familyResult.jobs].filter(candidate => {
-    const count = counts.get(candidate.companySlug) || 0;
-    if (seen.has(candidate.id) || count >= 2) return false;
-    seen.add(candidate.id);
-    counts.set(candidate.companySlug, count + 1);
-    return true;
-  }).slice(0, 6);
+  const seen = new Set<string>([job.id]);
+  const relatedJobs: NormalizedJob[] = [];
+  const take = (allowSameCompany: boolean) => {
+    for (const candidate of ranked) {
+      if (relatedJobs.length >= RELATED_LIMIT) return;
+      const count = counts.get(candidate.companySlug) || 0;
+      if (seen.has(candidate.id) || count >= RELATED_PER_COMPANY || (!allowSameCompany && candidate.companySlug === job.companySlug)) continue;
+      seen.add(candidate.id);
+      counts.set(candidate.companySlug, count + 1);
+      relatedJobs.push(candidate);
+    }
+  };
+  take(false);
+  take(true);
   return { companyJobs: companyResult.jobs, relatedJobs };
 }
 
 export async function getSnapshotGeneratedAt(): Promise<string> {
   const db = await getD1();
   if (db) {
-    const row = await db.prepare("SELECT MAX(last_scanned_at) AS generated_at FROM companies").first<{ generated_at: string }>();
-    return row?.generated_at || "";
+    const [row] = await db.select({ generatedAt: max(companyTable.lastScannedAt) }).from(companyTable);
+    return row?.generatedAt || "";
   }
   return (await getLocalSnapshot()).generatedAt;
 }
@@ -356,26 +307,10 @@ async function getOpenJobFacetRows(): Promise<FacetJobRow[]> {
   const db = await getD1();
   if (db) {
     try {
-      const res = await db
-        .prepare(
-          "SELECT company_slug, country, role_category, location_type, employment_type, first_seen_at FROM jobs WHERE status = 'open'",
-        )
-        .all<{
-          company_slug: string;
-          country: string;
-          role_category: string;
-          location_type: string;
-          employment_type: string;
-          first_seen_at: string;
-        }>();
-      return res.results.map((r) => ({
-        companySlug: r.company_slug,
-        country: r.country,
-        roleCategory: r.role_category,
-        locationType: r.location_type,
-        employmentType: r.employment_type,
-        firstSeenAt: r.first_seen_at,
-      }));
+      return await db.select({
+        companySlug: jobTable.companySlug, country: jobTable.country, roleCategory: jobTable.roleCategory,
+        locationType: jobTable.locationType, employmentType: jobTable.employmentType, firstSeenAt: jobTable.firstSeenAt,
+      }).from(jobTable).where(eq(jobTable.status, "open"));
     } catch (error) {
       console.warn("D1 facet query failed; using the local snapshot.", error);
     }
@@ -420,13 +355,14 @@ export interface JobFacets extends NavFacets {
 export async function getJobFacets(query: JobQuery = {}): Promise<JobFacets> {
   const db = await getD1();
   const snapshot = db ? null : await getLocalSnapshot();
-  async function group(key: "category" | "country" | "locationType" | "employmentType", column: string, field: keyof NormalizedJob): Promise<FacetCount[]> {
+  async function group(key: "category" | "country" | "locationType" | "employmentType", column: FacetColumn, field: keyof NormalizedJob): Promise<FacetCount[]> {
     const remaining = { ...query, [key]: undefined };
     let rows: FacetCount[];
     if (db) {
-      const { conditions, params } = jobConditions(remaining);
-      const result = await db.prepare(`SELECT j.${column} AS value, COUNT(*) AS count FROM jobs j WHERE ${conditions.join(" AND ")} AND j.${column} != 'Unknown' AND j.${column} != '' GROUP BY j.${column} ORDER BY count DESC, value`).bind(...params).all<FacetCount>();
-      rows = result.results;
+      const total = count();
+      rows = await db.select({ value: column, count: total }).from(jobTable)
+        .where(and(...jobConditions(remaining), ne(column, "Unknown"), ne(column, "")))
+        .groupBy(column).orderBy(desc(total), column);
     } else {
       const counts = new Map<string, number>();
       for (const job of filterLocalJobs(snapshot!, remaining)) {
@@ -439,13 +375,12 @@ export async function getJobFacets(query: JobQuery = {}): Promise<JobFacets> {
     return rows;
   }
   const [countries, categories, workplaces, employmentTypes, dates] = await Promise.all([
-    group("country", "country", "country"), group("category", "role_category", "roleCategory"),
-    group("locationType", "location_type", "locationType"), group("employmentType", "employment_type", "employmentType"),
+    group("country", jobTable.country, "country"), group("category", jobTable.roleCategory, "roleCategory"),
+    group("locationType", jobTable.locationType, "locationType"), group("employmentType", jobTable.employmentType, "employmentType"),
     Promise.all(["1", "3", "7", "14", "30"].map(async value => {
       const remaining = { ...query, date: value };
       if (!db) return { value, count: filterLocalJobs(snapshot!, remaining).length };
-      const { conditions, params } = jobConditions(remaining);
-      const row = await db.prepare(`SELECT COUNT(*) AS total FROM jobs j WHERE ${conditions.join(" AND ")}`).bind(...params).first<{ total: number }>();
+      const [row] = await db.select({ total: count() }).from(jobTable).where(and(...jobConditions(remaining)));
       return { value, count: Number(row?.total || 0) };
     })),
   ]);
@@ -499,6 +434,7 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 /** The raw reads behind the header menus and footer, kept between requests. */
 interface ChromeSource {
   rows: FacetJobRow[];
+  companies: CompanyRecord[];
   companyNames: Map<string, string>;
   lastScannedAt: string;
   scanRun: ScanRunSummary | null;
@@ -519,12 +455,11 @@ export function forgetSiteChrome() {
 async function getLatestScanRun(): Promise<ScanRunSummary | null> {
   const db = await getD1();
   if (!db) return (await getLocalSnapshot()).lastScan ?? null;
-  const row = await db
-    .prepare("SELECT finished_at, new_jobs, new_companies, closed_jobs, reopened_jobs, companies_scanned, failed_companies FROM scan_runs ORDER BY id DESC LIMIT 1")
-    .first<{ finished_at: string; new_jobs: number; new_companies: number; closed_jobs: number; reopened_jobs: number; companies_scanned: number; failed_companies: number }>();
-  return row
-    ? { finishedAt: row.finished_at, newJobs: row.new_jobs, newCompanies: row.new_companies, closedJobs: row.closed_jobs, reopenedJobs: row.reopened_jobs, companiesScanned: row.companies_scanned, failedCompanies: row.failed_companies }
-    : null;
+  const [row] = await db.select().from(scanRuns).orderBy(desc(scanRuns.id)).limit(1);
+  if (!row) return null;
+  const { id, ...summary } = row;
+  void id;
+  return summary;
 }
 
 async function loadChromeSource(): Promise<ChromeSource> {
@@ -534,7 +469,7 @@ async function loadChromeSource(): Promise<ChromeSource> {
     getSnapshotGeneratedAt().catch(() => ""),
     getLatestScanRun().catch(() => null),
   ]);
-  return { rows, companyNames: new Map(companies.map((company) => [company.slug, company.name])), lastScannedAt, scanRun };
+  return { rows, companies, companyNames: new Map(companies.map((company) => [company.slug, company.name])), lastScannedAt, scanRun };
 }
 
 /** How long one scan run can take; jobs first seen within it count as found by that scan. */
@@ -562,10 +497,11 @@ function estimateLatestScan(rows: FacetJobRow[], lastScannedAt: string): LatestS
  * A one-row probe that changes whenever a scan finishes or an admin edits
  * content. Both columns are indexed, so each MAX reads a single index entry.
  */
-async function chromeVersion(db: D1Database): Promise<string> {
-  const row = await db
-    .prepare("SELECT (SELECT MAX(last_scanned_at) FROM companies) AS scanned, (SELECT MAX(updated_at) FROM content_overrides) AS edited")
-    .first<{ scanned: string | null; edited: string | null }>();
+async function chromeVersion(db: Database): Promise<string> {
+  const [row] = await db.select({
+    scanned: sql<string | null>`(SELECT ${max(companyTable.lastScannedAt)} FROM ${companyTable})`,
+    edited: sql<string | null>`(SELECT ${max(contentOverrides.updatedAt)} FROM ${contentOverrides})`,
+  }).from(sql`(SELECT 1)`);
   return `${row?.scanned || ""}|${row?.edited || ""}`;
 }
 
@@ -593,6 +529,15 @@ async function getChromeSource(): Promise<ChromeSource> {
 function withAge(scan: LatestScan | null, now: number): LatestScan | null {
   const finished = scan ? Date.parse(scan.finishedAt) : Number.NaN;
   return scan && Number.isFinite(finished) ? { ...scan, ageMinutes: Math.max(0, Math.round((now - finished) / 60000)) } : null;
+}
+
+/**
+ * The company directory for public pages (home, job feed), served from the
+ * same per-instance cache as the menus and footer. Admin pages call
+ * getCompanies() directly for fresh data.
+ */
+export async function getPublicCompanies(): Promise<CompanyRecord[]> {
+  return (await getChromeSource()).companies;
 }
 
 /** One pass over open roles feeds both the header menus and the footer. */
@@ -716,13 +661,11 @@ export type AdminJobRow = Pick<NormalizedJob,
 export async function getAdminJobs(): Promise<AdminJobRow[]> {
   const db = await getD1();
   if (db) {
-    const result = await db.prepare(`SELECT id, external_id, company_slug, company_name, title, provider, department, role_category, family, specialization,
-      location_raw, location_type, country, employment_type, experience, salary, apply_url, published_at, first_seen_at, last_seen_at, closed_at, status
-      FROM jobs ORDER BY first_seen_at DESC, id ASC LIMIT 20000`).all<D1JobRow>();
-    return result.results.map((row) => {
-      const job = toJob({ ...row, description: "", description_snippet: "", source_key: "", job_url: "" });
-      return adminRow(job);
-    });
+    // Skip the heavy text columns; the admin table never shows them.
+    const { description, descriptionSnippet, enrichmentJson, sourceKey, jobUrl, ...listed } = getTableColumns(jobTable);
+    void description; void descriptionSnippet; void enrichmentJson; void sourceKey; void jobUrl;
+    const rows = await db.select(listed).from(jobTable).orderBy(desc(jobTable.firstSeenAt), asc(jobTable.id)).limit(20000);
+    return rows.map((row) => adminRow(toJob({ ...row, description: "", descriptionSnippet: "", enrichmentJson: "{}", sourceKey: "", jobUrl: "" })));
   }
   return (await getLocalSnapshot()).jobs
     .map(adminRow)

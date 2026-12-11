@@ -4,7 +4,7 @@ import { SearchIcon, ChevronDownIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { JobList } from "@/components/job-list";
 import { PageShell } from "@/components/page-shell";
-import { getCompanies, getRecentJobs, getSnapshotGeneratedAt } from "@/lib/jobs/repository";
+import { getPublicCompanies, getRecentJobs, getSnapshotGeneratedAt } from "@/lib/jobs/repository";
 
 export const metadata: Metadata = { alternates: { canonical: "/" } };
 export const dynamic = "force-dynamic";
@@ -22,7 +22,7 @@ const QUICK_TAGS = [
 export default async function HomePage() {
   const [jobs, companies, generatedAt] = await Promise.all([
     getRecentJobs(30),
-    getCompanies(),
+    getPublicCompanies(),
     getSnapshotGeneratedAt(),
   ]);
   const openRoles = companies.reduce((sum, company) => sum + company.openRoleCount, 0);

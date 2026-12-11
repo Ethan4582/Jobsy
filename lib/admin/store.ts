@@ -1,4 +1,8 @@
 import { getCloudflareContext } from "@opennextjs/cloudflare";
+import { and, desc, eq, getTableColumns, sql } from "drizzle-orm";
+import type { BatchItem } from "drizzle-orm/batch";
+import { database as drizzleFor, type Database } from "@/lib/db/client";
+import { companies, contentOverrides, featureRequests, issues, jobs, submissions } from "@/lib/db/schema";
 import { fieldFor } from "@/lib/jobs/overrides";
 import type { ContentOverride } from "@/lib/jobs/types";
 
@@ -29,9 +33,16 @@ async function writeJson(path: string, value: unknown): Promise<void> {
   await rename(`${path}.tmp`, path);
 }
 
-export async function db(): Promise<D1Database> {
+export async function db(): Promise<Database> {
   const { env } = await getCloudflareContext({ async: true });
-  return env.DB;
+  return drizzleFor(env.DB);
+}
+
+/** Drizzle property for a SQL column name, from the table's own definition. */
+function propertyFor(table: typeof jobs | typeof companies, column: string): string {
+  const entry = Object.entries(getTableColumns(table)).find(([, definition]) => definition.name === column);
+  if (!entry) throw new Error(`Unknown column: ${column}`);
+  return entry[0];
 }
 
 /* ---------------- Content overrides ---------------- */
@@ -40,14 +51,12 @@ export async function readLocalOverrides(): Promise<ContentOverride[]> {
   return readJson<ContentOverride[]>(OVERRIDES_PATH, []);
 }
 
-interface OverrideRow { record_type: ContentOverride["recordType"]; record_id: string; field: string; value: string; updated_at: string }
-
 export async function listOverrides(filter: { recordType?: ContentOverride["recordType"]; recordId?: string } = {}): Promise<ContentOverride[]> {
   let rows: ContentOverride[];
   if (isLocal()) rows = await readLocalOverrides();
   else {
-    const result = await (await db()).prepare("SELECT record_type, record_id, field, value, updated_at FROM content_overrides ORDER BY updated_at DESC LIMIT 1000").all<OverrideRow>();
-    rows = result.results.map((row) => ({ recordType: row.record_type, recordId: row.record_id, field: row.field, value: row.value, updatedAt: row.updated_at }));
+    rows = (await (await db()).select().from(contentOverrides).orderBy(desc(contentOverrides.updatedAt)).limit(1000))
+      .map((row) => ({ ...row, recordType: row.recordType as ContentOverride["recordType"] }));
   }
   return rows
     .filter((row) => (!filter.recordType || row.recordType === filter.recordType) && (!filter.recordId || row.recordId === filter.recordId))
@@ -74,29 +83,32 @@ export async function saveOverrides(changes: ContentOverride[]): Promise<void> {
     return;
   }
   const database = await db();
-  const statements: D1PreparedStatement[] = [];
+  const statements: BatchItem<"sqlite">[] = [];
   for (const change of changes) {
-    statements.push(database.prepare(`INSERT INTO content_overrides (record_type, record_id, field, value, updated_at) VALUES (?, ?, ?, ?, ?)
-      ON CONFLICT(record_type, record_id, field) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`)
-      .bind(change.recordType, change.recordId, change.field, change.value, change.updatedAt));
+    statements.push(database.insert(contentOverrides).values(change).onConflictDoUpdate({
+      target: [contentOverrides.recordType, contentOverrides.recordId, contentOverrides.field],
+      set: { value: change.value, updatedAt: change.updatedAt },
+    }));
     const column = columnFor(change);
     if (change.recordType === "job") {
-      statements.push(database.prepare(`UPDATE jobs SET ${column} = ? WHERE id = ?`).bind(change.value, change.recordId));
+      statements.push(database.update(jobs).set({ [propertyFor(jobs, column)]: change.value }).where(eq(jobs.id, change.recordId)));
     } else if (column.startsWith("$.")) {
-      const value = change.field === "profile.contacts" ? change.value || "[]" : change.value;
-      statements.push(change.field === "profile.contacts"
-        ? database.prepare(`UPDATE companies SET profile_json = json_set(COALESCE(NULLIF(profile_json, ''), '{}'), '${column}', json(?)) WHERE slug = ?`).bind(value, change.recordId)
-        : database.prepare(`UPDATE companies SET profile_json = json_set(COALESCE(NULLIF(profile_json, ''), '{}'), '${column}', ?) WHERE slug = ?`).bind(value, change.recordId));
+      // Profile fields live in a JSON column; contacts are stored as a JSON array.
+      const value = change.field === "profile.contacts" ? sql`json(${change.value || "[]"})` : sql`${change.value}`;
+      statements.push(database.update(companies)
+        .set({ profileJson: sql`json_set(COALESCE(NULLIF(${companies.profileJson}, ''), '{}'), ${column}, ${value})` })
+        .where(eq(companies.slug, change.recordId)));
     } else {
-      statements.push(database.prepare(`UPDATE companies SET ${column} = ? WHERE slug = ?`).bind(change.value, change.recordId));
-      if (change.field === "name") statements.push(database.prepare("UPDATE jobs SET company_name = ? WHERE company_slug = ?").bind(change.value, change.recordId));
+      statements.push(database.update(companies).set({ [propertyFor(companies, column)]: change.value }).where(eq(companies.slug, change.recordId)));
+      if (change.field === "name") statements.push(database.update(jobs).set({ companyName: change.value }).where(eq(jobs.companySlug, change.recordId)));
     }
     if (change.recordType === "job" && change.field === "status") {
-      statements.push(database.prepare(`UPDATE companies SET open_role_count = (SELECT COUNT(*) FROM jobs WHERE jobs.company_slug = companies.slug AND jobs.status = 'open')
-        WHERE slug = (SELECT company_slug FROM jobs WHERE id = ?)`).bind(change.recordId));
+      statements.push(database.update(companies)
+        .set({ openRoleCount: sql`(SELECT COUNT(*) FROM ${jobs} WHERE ${jobs.companySlug} = ${companies.slug} AND ${jobs.status} = 'open')` })
+        .where(eq(companies.slug, sql`(SELECT ${jobs.companySlug} FROM ${jobs} WHERE ${jobs.id} = ${change.recordId})`)));
     }
   }
-  await database.batch(statements);
+  await database.batch(statements as [BatchItem<"sqlite">, ...BatchItem<"sqlite">[]]);
 }
 
 /**
@@ -113,9 +125,11 @@ export async function deleteOverrides(recordType: ContentOverride["recordType"],
     return;
   }
   const database = await db();
-  await database.batch([...remove].map((field) => database
-    .prepare("DELETE FROM content_overrides WHERE record_type = ? AND record_id = ? AND field = ?")
-    .bind(recordType, recordId, field)));
+  const statements = [...remove].map((field) => database.delete(contentOverrides).where(and(
+    eq(contentOverrides.recordType, recordType), eq(contentOverrides.recordId, recordId), eq(contentOverrides.field, field),
+  )));
+  const [first, ...rest] = statements;
+  if (first) await database.batch([first, ...rest]);
 }
 
 /* ---------------- Triage state ---------------- */
@@ -148,24 +162,26 @@ async function updateLocalState(update: (state: LocalState) => void): Promise<vo
 export async function setIssueStatus(id: string, status: IssueStatus, note: string): Promise<void> {
   const resolvedAt = status === "open" ? "" : new Date().toISOString();
   if (isLocal()) return updateLocalState((state) => { state.issues[id] = { status, resolvedAt, note }; });
-  await (await db()).prepare("UPDATE issues SET status = ?, resolved_at = ?, admin_note = ? WHERE id = ?").bind(status, resolvedAt, note, id).run();
+  await (await db()).update(issues).set({ status, resolvedAt, adminNote: note }).where(eq(issues.id, id));
 }
 
 export async function setFeatureStatus(id: string, status: FeatureStatus): Promise<void> {
   const updatedAt = new Date().toISOString();
   if (isLocal()) return updateLocalState((state) => { state.features[id] = { status, updatedAt }; });
-  await (await db()).prepare("UPDATE feature_requests SET status = ?, updated_at = ? WHERE id = ?").bind(status, updatedAt, id).run();
+  await (await db()).update(featureRequests).set({ status, updatedAt }).where(eq(featureRequests.id, id));
 }
 
 export async function setSubmissionStatus(id: string, status: SubmissionStatus): Promise<void> {
   const updatedAt = new Date().toISOString();
   if (isLocal()) return updateLocalState((state) => { state.submissions[id] = { status, updatedAt }; });
-  await (await db()).prepare("UPDATE submissions SET status = ?, updated_at = ? WHERE id = ?").bind(status, updatedAt, id).run();
+  await (await db()).update(submissions).set({ status, updatedAt }).where(eq(submissions.id, id));
 }
 
 /** Permanently removes a feedback record (spam, duplicates, personal data). */
 export async function deleteFeedback(kind: "issue" | "feature" | "submission", id: string): Promise<void> {
   if (isLocal()) return updateLocalState((state) => { if (!state.deleted.includes(id)) state.deleted.push(id); });
-  const table = kind === "issue" ? "issues" : kind === "feature" ? "feature_requests" : "submissions";
-  await (await db()).prepare(`DELETE FROM ${table} WHERE id = ?`).bind(id).run();
+  const database = await db();
+  if (kind === "issue") await database.delete(issues).where(eq(issues.id, id));
+  else if (kind === "feature") await database.delete(featureRequests).where(eq(featureRequests.id, id));
+  else await database.delete(submissions).where(eq(submissions.id, id));
 }

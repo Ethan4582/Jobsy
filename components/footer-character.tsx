@@ -1,10 +1,12 @@
-import type { CSSProperties } from "react";
+import { memo, type CSSProperties } from "react";
 
 /**
  * The two job scouts that drop into the footer scene. Both share one rig
  * (shoulder, elbow, hand and hip pivots), so a single CSS timeline drives
  * either of them: drop, land, walk, raise binoculars, search, lower, idle.
- * Every timing arrives as a custom property, set once when a scout spawns.
+ * The drop and walk timings arrive as custom properties set when a scout
+ * spawns; after that the scene switches poses (carry, look, rest) and the
+ * joints ease between them.
  */
 
 export type ScoutKind = "him" | "her";
@@ -18,13 +20,27 @@ export const STRIDE_SECONDS = 0.84;
 export interface ScoutTimeline {
   walkAt: number;
   strides: number;
+  /** When the scout first raises the binoculars. */
   raiseAt: number;
-  searchAt: number;
-  searchFor: number;
-  lowerAt: number;
+  /** When the walk ends and idle breathing starts. */
   idleAt: number;
   blink: number;
 }
+
+/** carry: binoculars at the waist; look: at the eyes; rest: lowered with a smile. */
+export type ScoutPose = "carry" | "look" | "rest";
+
+/** Shirt colours for light and dark mode. Visible scouts never share one. */
+export const SHIRTS: Array<[string, string]> = [
+  ["#d9d5cc", "#a9a59c"],
+  ["#c4683c", "#9a5634"],
+  ["#7f9cc0", "#56708f"],
+  ["#d4a548", "#a07c34"],
+  ["#8fa07a", "#66745a"],
+  ["#9a6b86", "#6f4d61"],
+  ["#5f9a94", "#43706b"],
+  ["#e08a6e", "#a8634f"],
+];
 
 export interface Scout {
   id: number;
@@ -37,6 +53,11 @@ export interface Scout {
   dy: number;
   facing: 1 | -1;
   timeline: ScoutTimeline;
+  /** Index into SHIRTS. */
+  shirt: number;
+  pose: ScoutPose;
+  /** The thought above the scout's head; hidden while fading between lines. */
+  thought?: { text: string; shown: boolean };
   leaving?: boolean;
 }
 
@@ -48,7 +69,7 @@ function shoe(heel: number) {
 
 const seconds = (value: number) => `${value.toFixed(2)}s`;
 
-export function ScoutFigure({ scout }: { scout: Scout }) {
+export const ScoutFigure = memo(function ScoutFigure({ scout }: { scout: Scout }) {
   const { kind, x, y, dx, dy, facing, timeline: t } = scout;
   const size = SIZE[kind];
   const style = {
@@ -58,16 +79,14 @@ export function ScoutFigure({ scout }: { scout: Scout }) {
     "--walk-for": seconds(t.strides * STRIDE_SECONDS),
     "--dx": `${dx.toFixed(1)}px`,
     "--dy": `${dy.toFixed(1)}px`,
-    "--raise-at": seconds(t.raiseAt),
-    "--search-at": seconds(t.searchAt),
-    "--search-for": seconds(t.searchFor),
-    "--lower-at": seconds(t.lowerAt),
     "--idle-at": seconds(t.idleAt),
     "--blink": seconds(t.blink),
+    "--shirt": SHIRTS[scout.shirt][0],
+    "--shirt-dark": SHIRTS[scout.shirt][1],
   } as CSSProperties;
 
   return (
-    <g className="ch" data-scout={kind} data-leaving={scout.leaving ? "" : undefined} style={style}>
+    <g className="ch" data-scout={kind} data-pose={scout.pose} data-leaving={scout.leaving ? "" : undefined} style={style}>
       <g transform={`translate(${x.toFixed(1)} ${y.toFixed(1)})`}>
         <g className="ch-walk">
           <g className="ch-drop">
@@ -172,7 +191,7 @@ export function ScoutFigure({ scout }: { scout: Scout }) {
       </g>
     </g>
   );
-}
+});
 
 /** Head-and-shoulders portrait used on the scout picker buttons. */
 export function ScoutPortrait({ kind }: { kind: ScoutKind }) {

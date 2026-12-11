@@ -1,4 +1,7 @@
 import { getCloudflareContext } from "@opennextjs/cloudflare";
+import { sql } from "drizzle-orm";
+import { database } from "@/lib/db/client";
+import { companies, jobs } from "@/lib/db/schema";
 import { companyPath, jobPath } from "@/lib/jobs/presentation";
 import type { JobSnapshot } from "@/lib/jobs/types";
 
@@ -22,18 +25,20 @@ async function local(): Promise<SitemapEntry[]> {
 export async function sitemapPage(page: number): Promise<SitemapEntry[]> {
   if (process.env.NODE_ENV === "development") return (await local()).slice(page * sitemapSize, (page + 1) * sitemapSize);
   const { env } = await getCloudflareContext({ async: true });
-  const result = await env.DB.prepare(`SELECT kind, slug, external_id, updated FROM (
-    SELECT 'job' AS kind, company_slug AS slug, external_id, last_seen_at AS updated FROM jobs WHERE status = 'open'
-    UNION ALL SELECT 'company', slug, '', last_scanned_at FROM companies WHERE open_role_count > 0
-    UNION ALL SELECT 'company-jobs', slug, '', last_scanned_at FROM companies WHERE open_role_count > 0
-  ) ORDER BY kind, slug, external_id LIMIT ? OFFSET ?`).bind(page === 0 ? sitemapSize - staticPaths.length : sitemapSize, Math.max(0, page * sitemapSize - staticPaths.length)).all<{ kind: string; slug: string; external_id: string; updated: string }>();
-  const entries = result.results.map(row => ({ path: row.kind === "job" ? jobPath({ companySlug: row.slug, externalId: row.external_id }) : row.kind === "company" ? companyPath(row.slug) : `/companies/${encodeURIComponent(row.slug)}/jobs`, updated: row.updated }));
+  const limit = page === 0 ? sitemapSize - staticPaths.length : sitemapSize;
+  const offset = Math.max(0, page * sitemapSize - staticPaths.length);
+  const rows = await database(env.DB).all<{ kind: string; slug: string; external_id: string; updated: string }>(sql`SELECT kind, slug, external_id, updated FROM (
+    SELECT 'job' AS kind, ${jobs.companySlug} AS slug, ${jobs.externalId} AS external_id, ${jobs.lastSeenAt} AS updated FROM ${jobs} WHERE ${jobs.status} = 'open'
+    UNION ALL SELECT 'company', ${companies.slug}, '', ${companies.lastScannedAt} FROM ${companies} WHERE ${companies.openRoleCount} > 0
+    UNION ALL SELECT 'company-jobs', ${companies.slug}, '', ${companies.lastScannedAt} FROM ${companies} WHERE ${companies.openRoleCount} > 0
+  ) ORDER BY kind, slug, external_id LIMIT ${limit} OFFSET ${offset}`);
+  const entries = rows.map(row => ({ path: row.kind === "job" ? jobPath({ companySlug: row.slug, externalId: row.external_id }) : row.kind === "company" ? companyPath(row.slug) : `/companies/${encodeURIComponent(row.slug)}/jobs`, updated: row.updated }));
   return page === 0 ? [...staticPaths.map(path => ({ path })), ...entries] : entries;
 }
 export async function sitemapPages(): Promise<number> {
   if (process.env.NODE_ENV === "development") return Math.max(1, Math.ceil((await local()).length / sitemapSize));
   const { env } = await getCloudflareContext({ async: true });
-  const row = await env.DB.prepare("SELECT (SELECT COUNT(*) FROM jobs WHERE status = 'open') + 2 * (SELECT COUNT(*) FROM companies WHERE open_role_count > 0) AS total").first<{ total: number }>();
+  const row = await database(env.DB).get<{ total: number }>(sql`SELECT (SELECT COUNT(*) FROM ${jobs} WHERE ${jobs.status} = 'open') + 2 * (SELECT COUNT(*) FROM ${companies} WHERE ${companies.openRoleCount} > 0) AS total`);
   return Math.max(1, Math.ceil(((row?.total || 0) + staticPaths.length) / sitemapSize));
 }
 export function escapeXml(value: string): string {

@@ -1,4 +1,7 @@
 import { getCloudflareContext } from "@opennextjs/cloudflare";
+import { sql } from "drizzle-orm";
+import { database } from "@/lib/db/client";
+import { adminLoginLimits } from "@/lib/db/schema";
 const local = new Map<string, { count: number; expires: number }>();
 const windowMs = 15 * 60 * 1000;
 /** D1's conditional UPSERT counts attempts atomically across Worker instances. */
@@ -14,11 +17,11 @@ export async function consumeLoginAttempt(address: string): Promise<boolean> {
       row.count++; local.set(key, row);
     } else {
       const { env } = await getCloudflareContext({ async: true });
-      const row = await env.DB.prepare(`INSERT INTO admin_login_limits (key, attempts, expires_at) VALUES (?, 1, ?)
-        ON CONFLICT(key) DO UPDATE SET attempts = CASE WHEN expires_at <= ? THEN 1 ELSE attempts + 1 END,
-        expires_at = CASE WHEN expires_at <= ? THEN excluded.expires_at ELSE expires_at END
-        WHERE expires_at <= ? OR attempts < ? RETURNING attempts`)
-        .bind(key, now + windowMs, now, now, now, limit).first();
+      // Atomic across Worker instances: the upsert only increments while under the limit.
+      const row = await database(env.DB).get(sql`INSERT INTO ${adminLoginLimits} (key, attempts, expires_at) VALUES (${key}, 1, ${now + windowMs})
+        ON CONFLICT(key) DO UPDATE SET attempts = CASE WHEN expires_at <= ${now} THEN 1 ELSE attempts + 1 END,
+        expires_at = CASE WHEN expires_at <= ${now} THEN excluded.expires_at ELSE expires_at END
+        WHERE expires_at <= ${now} OR attempts < ${limit} RETURNING attempts`);
       if (!row) return false;
     }
   }

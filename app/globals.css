@@ -1723,6 +1723,10 @@ dd a {
 .issue-reasons legend { font-weight: 600; margin-bottom: 8px; }
 .issue-reasons > p { font-size: 13px; color: var(--color-muted); margin-bottom: 10px; }
 .issue-error { color: var(--color-error); }
+.issue-optional { font-weight: 400; color: var(--color-muted); }
+.issue-form [readonly] { color: var(--color-ink-soft); background: var(--color-paper-2); }
+.report-issue-button[data-slot="button"] { margin-top: 14px; gap: 6px; }
+.report-issue-button svg { width: 14px; height: 14px; }
 .issue-success { margin-block: 28px; padding: 18px; background: var(--color-success-soft); border-radius: 5px; }
 .issue-remark { white-space: pre-wrap; }
 @media (max-width: 767px) {
