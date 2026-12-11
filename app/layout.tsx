@@ -2,7 +2,9 @@ import { SmoothScroll } from "@/components/smooth-scroll";
 import type { Metadata } from "next";
 import Script from "next/script";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import { themeBootScript } from "@/lib/theme";
 import "./globals.css";
+import "./chrome.css";
 
 const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000";
 
@@ -22,7 +24,11 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
   const analyticsToken = process.env.NEXT_PUBLIC_CLOUDFLARE_WEB_ANALYTICS_TOKEN;
 
   return (
-    <html lang="en" className="font-sans">
+    <html lang="en" className="font-sans" suppressHydrationWarning>
+      <head>
+        {/* Applies the saved colour theme before first paint. */}
+        <script dangerouslySetInnerHTML={{ __html: themeBootScript }} />
+      </head>
       <body>
         <SmoothScroll /><TooltipProvider>{children}</TooltipProvider>
       </body>

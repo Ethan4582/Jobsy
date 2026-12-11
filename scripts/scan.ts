@@ -5,6 +5,7 @@ import { buildScanDelta } from "@/lib/jobs/delta";
 import { scanCompany } from "@/lib/jobs/providers";
 import { extractCompanyMetadata } from "@/lib/jobs/company-metadata";
 import type { CompanySource, JobSnapshot, ScanResult } from "@/lib/jobs/types";
+import { overrideReapplySql } from "@/lib/jobs/overrides";
 
 const companySchema = z.object({
   name: z.string().min(1),
@@ -183,6 +184,8 @@ function buildD1Sql(snapshot: JobSnapshot): string {
         .map((column) => `${column}=excluded.${column}`)
         .join(", ")};`);
   }
+  // Admin edits (content_overrides) win over freshly scanned values.
+  statements.push(...overrideReapplySql());
   statements.push(
     "DELETE FROM jobs WHERE status = 'closed' AND closed_at < datetime('now', '-30 days');",
   );

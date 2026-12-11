@@ -2,6 +2,8 @@ import { matchesFilter, selectedValues } from "@/lib/jobs/filters";
 import { getCloudflareContext } from "@opennextjs/cloudflare";
 import { diversifyRecentJobs } from "@/lib/jobs/diversify";
 import type { CompanyRecord, JobQuery, JobQueryResult, JobSnapshot, NormalizedJob } from "@/lib/jobs/types";
+import { applyOverrides } from "@/lib/jobs/overrides";
+import { readLocalOverrides } from "@/lib/admin/store";
 
 function emptySnapshot(): JobSnapshot {
   return { version: 1, generatedAt: "", companies: [], jobs: [] };
@@ -12,7 +14,9 @@ async function getLocalSnapshot(): Promise<JobSnapshot> {
 
   try {
     const { readFile } = await import("node:fs/promises");
-    return JSON.parse(await readFile("data/jobs.local.json", "utf8")) as JobSnapshot;
+    const snapshot = JSON.parse(await readFile("data/jobs.local.json", "utf8")) as JobSnapshot;
+    // Admin edits made in `next dev` live beside the snapshot and win on read.
+    return applyOverrides(snapshot, await readLocalOverrides());
   } catch {
     return emptySnapshot();
   }
@@ -345,6 +349,7 @@ interface FacetJobRow {
   roleCategory: string;
   locationType: string;
   employmentType: string;
+  firstSeenAt: string;
 }
 
 async function getOpenJobFacetRows(): Promise<FacetJobRow[]> {
@@ -353,7 +358,7 @@ async function getOpenJobFacetRows(): Promise<FacetJobRow[]> {
     try {
       const res = await db
         .prepare(
-          "SELECT company_slug, country, role_category, location_type, employment_type FROM jobs WHERE status = 'open'",
+          "SELECT company_slug, country, role_category, location_type, employment_type, first_seen_at FROM jobs WHERE status = 'open'",
         )
         .all<{
           company_slug: string;
@@ -361,6 +366,7 @@ async function getOpenJobFacetRows(): Promise<FacetJobRow[]> {
           role_category: string;
           location_type: string;
           employment_type: string;
+          first_seen_at: string;
         }>();
       return res.results.map((r) => ({
         companySlug: r.company_slug,
@@ -368,6 +374,7 @@ async function getOpenJobFacetRows(): Promise<FacetJobRow[]> {
         roleCategory: r.role_category,
         locationType: r.location_type,
         employmentType: r.employment_type,
+        firstSeenAt: r.first_seen_at,
       }));
     } catch (error) {
       console.warn("D1 facet query failed; using the local snapshot.", error);
@@ -381,6 +388,7 @@ async function getOpenJobFacetRows(): Promise<FacetJobRow[]> {
       roleCategory: job.roleCategory,
       locationType: job.locationType,
       employmentType: job.employmentType,
+      firstSeenAt: job.firstSeenAt,
     }));
 }
 
@@ -445,8 +453,60 @@ export async function getJobFacets(query: JobQuery = {}): Promise<JobFacets> {
 }
 
 export async function getNavFacets(): Promise<NavFacets> {
-  const rows = await getOpenJobFacetRows();
+  return navFacetsFrom(await getOpenJobFacetRows());
+}
+
+function navFacetsFrom(rows: FacetJobRow[]): NavFacets {
   return { countries: tally(rows, "country", ["Unspecified"]).slice(0, 6), categories: tally(rows, "roleCategory").slice(0, 8) };
+}
+
+/** Live numbers and link groups for the site footer. */
+export interface FooterData {
+  openRoles: number;
+  hiringCompanies: number;
+  newToday: number;
+  newThisWeek: number;
+  lastScannedAt: string;
+  /** Minutes since the last completed scan, or null before the first scan. */
+  scanAgeMinutes: number | null;
+  categories: FacetCount[];
+  countries: FacetCount[];
+  workplaces: FacetCount[];
+  companies: Array<{ slug: string; name: string; openRoleCount: number }>;
+  /** Categories and companies with roles first seen in the last three days. */
+  fresh: string[];
+}
+
+export interface SiteChrome {
+  nav: NavFacets;
+  footer: FooterData;
+}
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** One pass over open roles feeds both the header menus and the footer. */
+export async function getSiteChrome(): Promise<SiteChrome> {
+  const [rows, companies, lastScannedAt] = await Promise.all([getOpenJobFacetRows(), getCompanies(), getSnapshotGeneratedAt().catch(() => "")]);
+  const now = Date.now();
+  const since = (days: number) => rows.filter((row) => now - Date.parse(row.firstSeenAt) < days * DAY_MS);
+  const recent = since(3);
+  const hiring = companies.filter((company) => company.openRoleCount > 0);
+  return {
+    nav: navFacetsFrom(rows),
+    footer: {
+      openRoles: rows.length,
+      hiringCompanies: hiring.length,
+      newToday: since(1).length,
+      newThisWeek: since(7).length,
+      lastScannedAt,
+      scanAgeMinutes: Number.isFinite(Date.parse(lastScannedAt)) ? Math.max(0, Math.round((now - Date.parse(lastScannedAt)) / 60000)) : null,
+      categories: tally(rows, "roleCategory").slice(0, 8),
+      countries: tally(rows, "country", ["Unspecified"]).slice(0, 8),
+      workplaces: tally(rows, "locationType", ["Unknown"]),
+      companies: hiring.slice(0, 8).map(({ slug, name, openRoleCount }) => ({ slug, name, openRoleCount })),
+      fresh: [...new Set([...recent.map((row) => row.roleCategory), ...recent.map((row) => row.companySlug)])],
+    },
+  };
 }
 
 export interface DirectoryCompany extends CompanyRecord {
@@ -527,4 +587,33 @@ export async function getCompanyDirectory(): Promise<{
       total: directory.length,
     },
   };
+}
+
+/** Lightweight job rows for the private admin workspace (all statuses, no descriptions). */
+export type AdminJobRow = Pick<NormalizedJob,
+  "id" | "externalId" | "companySlug" | "companyName" | "title" | "provider" | "department" | "roleCategory" | "family" | "specialization" |
+  "locationRaw" | "locationType" | "country" | "employmentType" | "experience" | "salary" | "applyUrl" |
+  "publishedAt" | "firstSeenAt" | "lastSeenAt" | "closedAt" | "status">;
+
+export async function getAdminJobs(): Promise<AdminJobRow[]> {
+  const db = await getD1();
+  if (db) {
+    const result = await db.prepare(`SELECT id, external_id, company_slug, company_name, title, provider, department, role_category, family, specialization,
+      location_raw, location_type, country, employment_type, experience, salary, apply_url, published_at, first_seen_at, last_seen_at, closed_at, status
+      FROM jobs ORDER BY first_seen_at DESC, id ASC LIMIT 20000`).all<D1JobRow>();
+    return result.results.map((row) => {
+      const job = toJob({ ...row, description: "", description_snippet: "", source_key: "", job_url: "" });
+      return adminRow(job);
+    });
+  }
+  return (await getLocalSnapshot()).jobs
+    .map(adminRow)
+    .sort((a, b) => b.firstSeenAt.localeCompare(a.firstSeenAt) || a.id.localeCompare(b.id));
+}
+
+function adminRow(job: NormalizedJob): AdminJobRow {
+  const { id, externalId, companySlug, companyName, title, provider, department, roleCategory, family, specialization, locationRaw, locationType, country,
+    employmentType, experience, salary, applyUrl, publishedAt, firstSeenAt, lastSeenAt, closedAt, status } = job;
+  return { id, externalId, companySlug, companyName, title, provider, department, roleCategory, family, specialization, locationRaw, locationType, country,
+    employmentType, experience, salary, applyUrl, publishedAt, firstSeenAt, lastSeenAt, closedAt, status };
 }

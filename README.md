@@ -10,6 +10,7 @@ Jobsy brings openings from company career pages into one clean place. Find a rol
 - Read company profiles and source-backed job details, including compensation when published.
 - Bookmark jobs on your device and return to them later.
 - Report outdated listings or suggest a feature through Resources.
+- Switch between light and dark mode from the header.
 
 Job information can change. The company’s original posting is the source of truth. Bookmarks stay in the current browser and do not sync between devices.
 
@@ -25,7 +26,7 @@ bun run dev
 
 Open [localhost:3000](http://localhost:3000). A fresh clone starts with an empty board. Supply your own sources to populate it; this repository includes no company database or scraped jobs.
 
-See the [deployment guide](docs/deployment.md) for source setup, environment variables, Cloudflare hosting, and private admin access.
+See the [deployment guide](docs/deployment.md) for source setup, environment variables, Cloudflare hosting, and private admin access. The private admin workspace lets you edit any job or company, triage visitor reports and suggestions, review board analytics, and export CSV reports.
 
 ## Contribute
 

@@ -61,3 +61,14 @@ export function officialJobOverview(job: Pick<NormalizedJob, "jobUrl" | "applyUr
     return url.href;
   } catch { return ""; }
 }
+
+const COUNTRY_CODES: Record<string, string> = {
+  India: "IN", "United States": "US", "United Kingdom": "UK", Portugal: "PT", Germany: "DE", Canada: "CA", Singapore: "SG",
+  Netherlands: "NL", France: "FR", Ireland: "IE", Spain: "ES", Poland: "PL", Australia: "AU", Japan: "JP", Brazil: "BR",
+  "United Arab Emirates": "AE", Israel: "IL", Mexico: "MX", Switzerland: "CH", Sweden: "SE",
+};
+
+/** Short market code for compact menus (ISO-style, "UK" for the United Kingdom). */
+export function countryCode(country: string): string {
+  return COUNTRY_CODES[country] || country.replace(/[^A-Za-z]/g, "").slice(0, 2).toUpperCase();
+}
